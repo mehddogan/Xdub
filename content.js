@@ -268,7 +268,9 @@
         if (startIdx < 0) for (let i = 0; i < from; i++) if (trans[i] == null) { startIdx = i; break; }
         if (startIdx < 0) break;
         const batch = [];
-        for (let i = startIdx; i < segs.length && batch.length < 40 && trans[i] == null; i++) batch.push(i);
+        // ilk parti küçük olsun ki dublaj hemen başlasın
+        const size = trans.some((x) => x != null) ? 30 : 6;
+        for (let i = startIdx; i < segs.length && batch.length < size && trans[i] == null; i++) batch.push(i);
         const context = segs.slice(Math.max(0, startIdx - 6), startIdx).map((s) => s.text);
         const lines = batch.map((i) => ({
           text: segs[i].text,

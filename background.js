@@ -8,6 +8,24 @@ const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativel
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function fetchTimeout(url, opts, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctl.signal }); } finally { clearTimeout(t); }
+}
+
+// uzun işlerde Chrome arka plan çalışanını uyutmasın
+let busyJobs = 0;
+let keepAliveTimer = null;
+function jobStart() {
+  busyJobs++;
+  if (!keepAliveTimer) keepAliveTimer = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
+}
+function jobEnd() {
+  busyJobs = Math.max(0, busyJobs - 1);
+  if (!busyJobs && keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+}
+
 async function getSettings() {
   const { settings = {} } = await chrome.storage.sync.get('settings');
   return { ...XDUB_DEFAULTS, ...settings };
@@ -96,44 +114,75 @@ async function translate(lines, context) {
     `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
   const payload = JSON.stringify({ context, lines });
 
+  // daha önce çalışan modeli öne al
+  const { goodText } = await chrome.storage.local.get('goodText');
+  if (goodText && m.text.includes(goodText) && m.textIdx === 0 && m.text[0] !== goodText) {
+    m.text = [goodText, ...m.text.filter((x) => x !== goodText)];
+  }
+
   let rateWaits = 0;
+  let transient = 0;
   while (m.textIdx < m.text.length) {
     const model = m.text[m.textIdx];
-    const res = await fetch(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: payload }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-          responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
-        }
-      })
-    });
-    const body = await res.json().catch(() => ({}));
+    const generationConfig = {
+      temperature: 0.3,
+      responseMimeType: 'application/json',
+      responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
+    };
+    // çeviri için "düşünme" gerekmez: hız için kapat
+    if (!m.noThinking || !m.noThinking[model]) {
+      generationConfig.thinkingConfig = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+    }
+    let res, body;
+    try {
+      res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: payload }] }],
+          generationConfig
+        })
+      }, 40000);
+      body = await res.json().catch(() => ({}));
+    } catch (e) {
+      res = { ok: false, status: 504 };
+      body = { error: { message: 'timeout' } };
+    }
     if (res.ok) {
       const text = (((body.candidates || [])[0] || {}).content || {}).parts
         ?.map((p) => p.text || '').join('') || '[]';
       let arr;
       try { arr = JSON.parse(text); } catch (_) { arr = []; }
       if (!Array.isArray(arr)) arr = [];
+      chrome.storage.local.set({ goodText: model });
       return lines.map((_, i) => String(arr[i] || '').trim());
     }
     const msg = (body.error && body.error.message) || String(res.status);
     if (classify(res.status, msg) === 'errKey') throw new XdubError('errKey', msg);
-    const perMinute = res.status === 429 && !/per ?day|limit: 0\b/i.test(msg);
-    if (perMinute && rateWaits < 4) {
-      rateWaits++;
-      await sleep(Math.max(5, retryDelaySeconds(body)) * 1000);
+    if (res.status === 400 && /think/i.test(msg) && generationConfig.thinkingConfig) {
+      m.noThinking = { ...(m.noThinking || {}), [model]: true };
       continue;
     }
-    // bu model kullanılamıyor ya da günlük kotası bitti: sıradakini dene
+    // geçici sunucu hatası (meşgul, çakışma, zaman aşımı): kısa bekleyip bir kez daha dene
+    if ([409, 500, 502, 503, 504].includes(res.status) && transient < 1) {
+      transient++;
+      await sleep(1500);
+      continue;
+    }
+    const perMinute = res.status === 429 && !/per ?day|limit: 0\b/i.test(msg);
+    if (perMinute && rateWaits < 2) {
+      rateWaits++;
+      await sleep(Math.min(20, Math.max(4, retryDelaySeconds(body))) * 1000);
+      continue;
+    }
+    // bu model şu an kullanılamıyor: sıradakini dene
     m.textIdx++;
     rateWaits = 0;
+    transient = 0;
     if (m.textIdx >= m.text.length) {
-      throw new XdubError(res.status === 429 ? 'errQuota' : 'errNoModel', msg);
+      m.textIdx = 0; // bir dahaki istekte baştan dene
+      throw new XdubError(res.status === 429 ? 'errQuota' : 'errGeneric', `${model}: ${msg}`);
     }
   }
   throw new XdubError('errNoModel');
@@ -357,8 +406,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true });
           break;
         }
-        case 'translate': sendResponse({ result: await translate(msg.lines, msg.context || []) }); break;
-        case 'tts': sendResponse({ pcm: await tts(msg.text, msg.gender) }); break;
+        case 'translate':
+          jobStart();
+          try { sendResponse({ result: await translate(msg.lines, msg.context || []) }); } finally { jobEnd(); }
+          break;
+        case 'tts':
+          jobStart();
+          try { sendResponse({ pcm: await tts(msg.text, msg.gender) }); } finally { jobEnd(); }
+          break;
         default: sendResponse({});
       }
     } catch (e) {
