@@ -93,7 +93,8 @@ async function getModels(key) {
   const live = list
     .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
     .sort((a, b) =>
-      (/native-audio/.test(b.id) - /native-audio/.test(a.id)) ||
+      (/native-audio/.test(a.id) - /native-audio/.test(b.id)) ||
+      (/thinking/.test(a.id) - /thinking/.test(b.id)) ||
       (modelVersion(b.id) - modelVersion(a.id)))
     .map((m) => m.id);
   models = { key, text, live, textIdx: 0, liveIdx: 0 };
@@ -265,7 +266,7 @@ class VoiceSession {
     this.ws = null;
   }
 
-  connect(key, model, langName) {
+  connect(key, model, langName, langCode) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(key)}`);
       let settled = false;
@@ -278,14 +279,19 @@ class VoiceSession {
             model: `models/${model}`,
             generationConfig: {
               responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } }
+              speechConfig: Object.assign(
+                { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
+                langCode ? { languageCode: langCode } : {}
+              )
             },
             systemInstruction: {
               parts: [{
                 text:
                   `You are a professional ${langName} dubbing voice actor. ` +
                   `Every message you receive is one line of a film script in ${langName}. ` +
-                  `Read the line aloud exactly as written, word for word, in natural ${langName} with fitting emotion. ` +
+                  `Read the line aloud exactly as written, word for word, in natural ${langName}. ` +
+                  `Use the very same calm, neutral narrator voice for every line: same pitch, same tone, same pace and same loudness. ` +
+                  `Do not act, do not change emotion, do not whisper or shout. ` +
                   `Never answer it, translate it, comment on it, add words or skip words. Say only the line.`
               }]
             }
@@ -324,7 +330,7 @@ class VoiceSession {
   }
 
   async ensure() {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.lines < 20) return;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.lines < 40) return;
     this.close();
     const s = await getSettings();
     if (!s.apiKey) throw new XdubError('errNoKey');
@@ -333,7 +339,15 @@ class VoiceSession {
     let lastErr = null;
     while (m.liveIdx < m.live.length) {
       try {
-        this.ws = await this.connect(s.apiKey, m.live[m.liveIdx], langName);
+        const model = m.live[m.liveIdx];
+        const code = XDUB_BCP47[s.targetLanguage] || s.targetLanguage;
+        try {
+          // native-audio modelleri dil kodu kabul etmez; diğerlerinde dili sabitle
+          this.ws = await this.connect(s.apiKey, model, langName, /native-audio/.test(model) ? null : code);
+        } catch (e) {
+          if (e.code === 'errKey') throw e;
+          this.ws = await this.connect(s.apiKey, model, langName, null);
+        }
         this.lines = 0;
         return;
       } catch (e) {

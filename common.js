@@ -33,6 +33,11 @@ var XDUB_LANGS = {
   hi: { tr: 'Hintçe', en: 'Hindi' }
 };
 
+var XDUB_BCP47 = {
+  tr: 'tr-TR', en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR',
+  ru: 'ru-RU', ar: 'ar-XA', fa: 'fa-IR', ja: 'ja-JP', ko: 'ko-KR', zh: 'cmn-CN', hi: 'hi-IN'
+};
+
 var XDUB_TEXT = {
   tr: {
     subtitle: 'Yapay zekâ ile Türkçe dublaj',
@@ -56,6 +61,10 @@ var XDUB_TEXT = {
     stPreparingHint: 'İlk bir dakika hazır olunca haber vereceğim. Video bu sırada duraklatıldı.',
     stReady: 'Hazır! Bu pencereyi kapatıp videoyu başlatabilirsin.',
     stRetrying: 'Gemini modelleri meşgul, yeniden deneniyor…',
+    ovPreparing: 'Dublaj hazırlanıyor… %{0}',
+    ovBuffering: 'Bu kısmın dublajı hazırlanıyor, birkaç saniye… %{0}',
+    ovReady: 'Dublaj hazır, videoyu oynatabilirsin',
+    stBuffering: 'Sardığın yerin dublajı hazırlanıyor… %{0}',
     duckVolume: 'Dublaj konuşurken video sesi',
     dubVolume: 'Dublaj sesi',
     dubVoice: 'Dublaj sesi (kapatırsan yalnızca altyazı)',
@@ -102,6 +111,10 @@ var XDUB_TEXT = {
     stPreparingHint: 'I will tell you when the first minute is ready. The video is paused meanwhile.',
     stReady: 'Ready! Close this window and play the video.',
     stRetrying: 'Gemini models are busy, retrying…',
+    ovPreparing: 'Preparing the dub… {0}%',
+    ovBuffering: 'Preparing the dub for this part, a few seconds… {0}%',
+    ovReady: 'Dub ready, you can play the video',
+    stBuffering: 'Preparing the dub where you jumped to… {0}%',
     duckVolume: 'Video volume while dub speaks',
     dubVolume: 'Dub volume',
     dubVoice: 'Dub voice (turn off for subtitles only)',

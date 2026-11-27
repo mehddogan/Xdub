@@ -330,6 +330,21 @@
     v.setUint16(34, 16, true); wr(36, 'data'); v.setUint32(40, len, true);
     const bytes = new Uint8Array(buf, 44);
     for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    // her cümleyi aynı ses düzeyine getir (cümleler arası ses farkını azaltır)
+    const pcm = new Int16Array(buf, 44, len >> 1);
+    let sum = 0, peak = 1, n = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      const a = Math.abs(pcm[i]);
+      if (a > peak) peak = a;
+      if (a > 300) { sum += pcm[i] * pcm[i]; n++; }
+    }
+    if (n > 100) {
+      const rms = Math.sqrt(sum / n);
+      let gain = 4100 / rms;                       // yaklaşık -18 dBFS
+      gain = Math.min(gain, 32000 / peak, 4);      // kırpmadan
+      gain = Math.max(gain, 0.25);
+      if (Math.abs(gain - 1) > 0.05) for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(pcm[i] * gain);
+    }
     return { url: URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })), dur: len / 48000 };
   }
 
@@ -475,7 +490,8 @@
   function tick() {
     if (!running || !video) return;
     const t = nowMs();
-    if (phase === 'preparing') report();
+    if (phase === 'preparing') { report(); if (phase === 'preparing') showOverlay(T('ovPreparing', pct)); }
+    checkBuffer();
     kickVoices();
     if (!busy.translate) translateLoop();
 
@@ -517,6 +533,81 @@
         break;
       }
     }
+  }
+
+  // ---------- videonun üstündeki bilgi kutusu ----------
+  let ov = null;
+  let ovHideTimer = null;
+  function showOverlay(text, autoHideMs) {
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'xdub-overlay';
+    }
+    const parent = document.fullscreenElement || document.body;
+    if (ov.parentNode !== parent) parent.appendChild(ov);
+    if (video) {
+      const r = video.getBoundingClientRect();
+      if (r.width > 0) {
+        ov.style.left = `${r.left + r.width / 2}px`;
+        ov.style.top = `${Math.max(0, r.top) + r.height * 0.08}px`;
+      }
+    }
+    if (ov.textContent !== text) ov.textContent = text;
+    ov.classList.add('xdub-visible');
+    clearTimeout(ovHideTimer);
+    if (autoHideMs) ovHideTimer = setTimeout(hideOverlay, autoHideMs);
+  }
+  function hideOverlay() {
+    clearTimeout(ovHideTimer);
+    if (ov) ov.classList.remove('xdub-visible');
+  }
+
+  // ---------- sarınca bekleme (YouTube'un "yükleniyor"u gibi) ----------
+  let buffering = false;
+  let selfAction = false;          // duraklat/oynat bizden mi geldi
+  let bufferSuppressUntil = 0;     // kullanıcı beklemeden oynattıysa bir süre zorlama
+
+  function selfPause() { selfAction = true; video.pause(); setTimeout(() => { selfAction = false; }, 300); }
+  function selfPlay() { selfAction = true; video.play().catch(() => {}); setTimeout(() => { selfAction = false; }, 300); }
+
+  function windowReadiness(t, spanMs) {
+    let need = 0, have = 0;
+    for (let i = indexAt(t); i < segs.length && segs[i].start < t + spanMs; i++) {
+      if (trans[i] == null) { need++; continue; }
+      if (!trans[i]) continue;
+      need++;
+      if (audio[i] && (audio[i].male || audio[i].female)) have++;
+    }
+    return need ? have / need : 1;
+  }
+
+  function checkBuffer() {
+    if (!settings.dubVoice || phase !== 'playing') { if (buffering) endBuffering(false); return; }
+    const t = nowMs();
+    if (buffering) {
+      const r = windowReadiness(t, 12000);
+      const p = Math.round(r * 100);
+      showOverlay(T('ovBuffering', p));
+      if (Date.now() - (lastStatusAt || 0) > 800) { lastStatusAt = Date.now(); setStatus(T('stBuffering', p), null); }
+      if (r >= 1) endBuffering(true);
+      return;
+    }
+    if (video.paused || t < bufferSuppressUntil) return;
+    // yakındaki konuşma için ses hazır değilse kısa bir bekleme yap
+    const k = indexAt(t);
+    const seg = segs[k];
+    if (!seg || seg.start - t > 1500 || !trans[k]) return;
+    if (audio[k] && (audio[k].male || audio[k].female)) return;
+    buffering = true;
+    selfPause();
+    showOverlay(T('ovBuffering', Math.round(windowReadiness(t, 12000) * 100)));
+  }
+
+  function endBuffering(resume) {
+    buffering = false;
+    hideOverlay();
+    report(true);
+    if (resume) selfPlay();
   }
 
   // ---------- altyazı kutusu ----------
@@ -587,7 +678,7 @@
       const p = prepProgress();
       if (p !== pct || force) {
         pct = p;
-        if (pct >= 100) { phase = 'ready'; setStatus(T('stReady'), null); return; }
+        if (pct >= 100) { phase = 'ready'; setStatus(T('stReady'), null); showOverlay(T('ovReady'), 6000); return; }
         setStatus(T('stPreparing', pct), null);
       }
       return;
@@ -604,6 +695,7 @@
     stopAudio();
     played = new Set();
     hideSubtitle();
+    bufferSuppressUntil = 0;
     // eski konum için sırada bekleyen seslendirmeleri bırak, yeni konuma öncelik ver
     clearTimeout(seekTimer);
     seekTimer = setTimeout(() => {
@@ -618,7 +710,13 @@
   function onPlay() {
     if (current && current.el && !current.el.ended) current.el.play().catch(() => {});
     setupPitch();
-    if (phase !== 'playing') { phase = 'playing'; pct = 100; report(true); }
+    if (!selfAction && buffering) {
+      // kullanıcı beklemeden oynattı: zorlamayalım
+      buffering = false;
+      bufferSuppressUntil = nowMs() + 15000;
+      hideOverlay();
+    }
+    if (phase !== 'playing') { phase = 'playing'; pct = 100; hideOverlay(); report(true); }
   }
 
   function attach() {
@@ -688,6 +786,8 @@
     audio.forEach((a) => { if (a) { if (a.male) URL.revokeObjectURL(a.male.url); if (a.female) URL.revokeObjectURL(a.female.url); } });
     segs = []; trans = []; audio = []; played = new Set();
     phase = null; pct = 0;
+    buffering = false; bufferSuppressUntil = 0;
+    hideOverlay();
     busy.male = busy.female = busy.translate = false;
   }
 
