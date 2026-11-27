@@ -90,6 +90,7 @@ function playChunk(b64) {
   if (nextPlayTime < now + 0.03) nextPlayTime = now + 0.03;
   node.start(nextPlayTime);
   nextPlayTime += buffer.duration;
+  diag.got += buffer.duration;
   duck();
 }
 
@@ -135,16 +136,24 @@ function connect() {
       }
     }));
     reconnectTries = 0;
-    status('Dublaj açık');
+    status('Gemini yanıtı bekleniyor…');
   };
 
   ws.onmessage = async (event) => {
     let data = event.data;
     if (data instanceof Blob) data = await data.text();
+    else if (data instanceof ArrayBuffer) data = new TextDecoder().decode(data);
     let msg;
     try { msg = JSON.parse(data); } catch (_) { return; }
+    if (msg.setupComplete) { ready = true; return; }
+    if (msg.error) { diag.lastError = msg.error.message || JSON.stringify(msg.error); return; }
+    if (msg.goAway) return;
     const sc = msg.serverContent;
     if (!sc) return;
+    ready = true;
+    if (sc.inputTranscription && sc.inputTranscription.text) {
+      diag.heard = (diag.heard + sc.inputTranscription.text).slice(-40);
+    }
     if (sc.modelTurn && sc.modelTurn.parts) {
       for (const part of sc.modelTurn.parts) {
         if (part.inlineData && part.inlineData.data) playChunk(part.inlineData.data);
@@ -176,13 +185,37 @@ function connect() {
       return;
     }
     // Live oturumları belli aralıklarla kapanır; sessizce yeniden bağlan
-    status('Yeniden bağlanıyor…');
+    status('Yeniden bağlanıyor…', reason ? `Gemini bağlantıyı kapattı: ${reason}` : undefined);
     setTimeout(connect, Math.min(4000, 400 * reconnectTries));
   };
 }
 
+// ---------- tanılama: durum satırında ses akışını göster ----------
+let ready = false;
+let diag = { sent: 0, got: 0, heard: '', lastError: '' };
+let diagTimer = null;
+
+function reportDiag() {
+  if (!running) return;
+  let text;
+  if (ctx && ctx.state !== 'running') {
+    ctx.resume().catch(() => {});
+    text = 'Ses motoru beklemede, başlatılıyor…';
+  } else if (!ws || ws.readyState !== WebSocket.OPEN) {
+    return;
+  } else {
+    const sent = Math.round(diag.sent / 10);
+    const got = Math.round(diag.got);
+    text = `Dublaj açık · giden ses ${sent} sn · gelen dublaj ${got} sn`;
+    if (diag.heard) text += ` · duyulan: "${diag.heard.trim()}"`;
+    if (sent > 15 && got === 0 && !diag.heard) text += ' · Gemini sesi duymuyor';
+  }
+  status(text, diag.lastError ? `Gemini: ${diag.lastError}` : undefined);
+}
+
 function sendAudio(buf) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  diag.sent++;
   ws.send(JSON.stringify({
     realtimeInput: { audio: { data: bufToBase64(buf), mimeType: 'audio/pcm;rate=16000' } }
   }));
@@ -203,7 +236,16 @@ async function start(streamId, s) {
   }
 
   ctx = new AudioContext();
-  await ctx.audioWorklet.addModule('pcm-worklet.js');
+  if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+  try {
+    await ctx.audioWorklet.addModule('pcm-worklet.js');
+  } catch (e) {
+    fail('Ses işleme modülü yüklenemedi: ' + e.message);
+    return;
+  }
+  diag = { sent: 0, got: 0, heard: '', lastError: '' };
+  clearInterval(diagTimer);
+  diagTimer = setInterval(reportDiag, 2000);
   source = ctx.createMediaStreamSource(stream);
 
   // Sekme sesi yakalanınca sessize alınır; orijinali biz geri çalıyoruz.
@@ -231,6 +273,7 @@ async function start(streamId, s) {
 
 function cleanup() {
   running = false;
+  clearInterval(diagTimer);
   clearTimeout(restoreTimer);
   clearTimeout(subtitleTimer);
   if (ws) { try { ws.close(); } catch (_) {} ws = null; }

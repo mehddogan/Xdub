@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Xdub – Canlı Türkçe Dublaj",
   "short_name": "Xdub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Yabancı dildeki videoları Gemini Live Translate ile canlı olarak Türkçe seslendirir ve sarı altyazı gösterir. Geliştiren: Mehti Doğan.",
   "author": "Mehti Doğan",
   "homepage_url": "https://github.com/mehddogan/Xdub",
