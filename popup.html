@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Xdub</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="32" height="32">
+    <div>
+      <h1>Xdub</h1>
+      <p class="sub">Canlı Türkçe dublaj</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div id="status" class="status">Hazır</div>
+    <div id="error" class="error" hidden></div>
+    <button id="toggle" class="primary">Dublajı başlat</button>
+  </section>
+
+  <section class="card">
+    <label for="apiKey">Gemini API anahtarı</label>
+    <input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
+    <a class="hint" href="https://aistudio.google.com/apikey" target="_blank">Ücretsiz anahtar al →</a>
+
+    <label for="targetLanguage">Dublaj dili</label>
+    <select id="targetLanguage">
+      <option value="tr">Türkçe</option>
+      <option value="en">İngilizce</option>
+      <option value="de">Almanca</option>
+      <option value="fr">Fransızca</option>
+      <option value="es">İspanyolca</option>
+      <option value="it">İtalyanca</option>
+      <option value="ru">Rusça</option>
+      <option value="ar">Arapça</option>
+      <option value="fa">Farsça</option>
+    </select>
+
+    <label for="duckVolume">Konuşurken orijinal ses <span id="duckVolumeVal"></span></label>
+    <input id="duckVolume" type="range" min="0" max="100" step="5">
+
+    <label for="originalVolume">Sessiz anlarda orijinal ses <span id="originalVolumeVal"></span></label>
+    <input id="originalVolume" type="range" min="0" max="100" step="5">
+
+    <label for="dubVolume">Dublaj sesi <span id="dubVolumeVal"></span></label>
+    <input id="dubVolume" type="range" min="10" max="150" step="5">
+  </section>
+
+  <section class="card">
+    <label class="row"><input id="subtitles" type="checkbox"> Türkçe altyazı göster</label>
+    <div class="row two">
+      <label for="subtitleColor">Altyazı rengi</label>
+      <input id="subtitleColor" type="color">
+    </div>
+    <label for="subtitleSize">Altyazı boyutu <span id="subtitleSizeVal"></span></label>
+    <input id="subtitleSize" type="range" min="16" max="48" step="2">
+    <label class="row"><input id="echo" type="checkbox"> Video zaten Türkçeyse de seslendir</label>
+    <button id="reset" class="link">Varsayılanlara dön</button>
+  </section>
+
+  <footer>
+    Geliştiren: <strong>Mehti Doğan</strong> ·
+    <a href="https://github.com/mehddogan/Xdub" target="_blank">github.com/mehddogan/Xdub</a>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
