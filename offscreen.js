@@ -120,19 +120,20 @@ function connect() {
   status('Gemini\'ye bağlanıyor…');
   ws = new WebSocket(`${WS_BASE}?key=${encodeURIComponent(settings.apiKey)}`);
 
+  ready = false;
   ws.onopen = () => {
     ws.send(JSON.stringify({
       setup: {
         model: `models/${MODEL}`,
         generationConfig: {
           responseModalities: ['AUDIO'],
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
           translationConfig: {
             targetLanguageCode: settings.targetLanguage,
             echoTargetLanguage: !!settings.echo
           }
-        }
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
       }
     }));
     reconnectTries = 0;
@@ -192,7 +193,7 @@ function connect() {
 
 // ---------- tanılama: durum satırında ses akışını göster ----------
 let ready = false;
-let diag = { sent: 0, got: 0, heard: '', lastError: '' };
+let diag = { sent: 0, got: 0, heard: '', lastError: '', level: 0 };
 let diagTimer = null;
 
 function reportDiag() {
@@ -206,7 +207,12 @@ function reportDiag() {
   } else {
     const sent = Math.round(diag.sent / 10);
     const got = Math.round(diag.got);
-    text = `Dublaj açık · giden ses ${sent} sn · gelen dublaj ${got} sn`;
+    if (!ready) {
+      status('Gemini kurulumu bekleniyor…', diag.lastError ? `Gemini: ${diag.lastError}` : undefined);
+      return;
+    }
+    text = `Dublaj açık · giden ses ${sent} sn (düzey %${Math.round(diag.level)}) · gelen dublaj ${got} sn`;
+    if (sent > 5 && diag.level < 1) text += ' · videodan ses alınamıyor';
     if (diag.heard) text += ` · duyulan: "${diag.heard.trim()}"`;
     if (sent > 15 && got === 0 && !diag.heard) text += ' · Gemini sesi duymuyor';
   }
@@ -214,8 +220,14 @@ function reportDiag() {
 }
 
 function sendAudio(buf) {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  // Gemini "kurulum tamamlandı" demeden ses gönderme
+  if (!ws || ws.readyState !== WebSocket.OPEN || !ready) return;
   diag.sent++;
+  // gönderilen sesin düzeyi (sessizlik mi gidiyor, anlamak için)
+  const s = new Int16Array(buf);
+  let peak = 0;
+  for (let i = 0; i < s.length; i += 8) { const v = Math.abs(s[i]); if (v > peak) peak = v; }
+  diag.level = Math.max(diag.level * 0.9, peak / 327.67);
   ws.send(JSON.stringify({
     realtimeInput: { audio: { data: bufToBase64(buf), mimeType: 'audio/pcm;rate=16000' } }
   }));
@@ -243,7 +255,7 @@ async function start(streamId, s) {
     fail('Ses işleme modülü yüklenemedi: ' + e.message);
     return;
   }
-  diag = { sent: 0, got: 0, heard: '', lastError: '' };
+  diag = { sent: 0, got: 0, heard: '', lastError: '', level: 0 };
   clearInterval(diagTimer);
   diagTimer = setInterval(reportDiag, 2000);
   source = ctx.createMediaStreamSource(stream);
