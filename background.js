@@ -76,9 +76,9 @@ async function getModels(key) {
     .filter((m) => m.methods.includes('generateContent') && /gemini/.test(m.id) && /flash/.test(m.id) &&
       !/(tts|image|live|audio|embed|robotics|computer|vision)/.test(m.id))
     .sort((a, b) =>
+      (/(preview|exp)/.test(a.id) - /(preview|exp)/.test(b.id)) ||
       (/lite/.test(a.id) - /lite/.test(b.id)) ||
-      (modelVersion(b.id) - modelVersion(a.id)) ||
-      (/(preview|exp)/.test(a.id) - /(preview|exp)/.test(b.id)))
+      (modelVersion(b.id) - modelVersion(a.id)))
     .map((m) => m.id);
   const live = list
     .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
@@ -134,6 +134,8 @@ async function translate(lines, context) {
       generationConfig.thinkingConfig = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
     }
     let res, body;
+    const st = await getState();
+    if (st.running) await setState({ status: `${xdubT('stTranslating', xdubUiLang(s))} (${model})` });
     try {
       res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
         method: 'POST',
@@ -143,7 +145,7 @@ async function translate(lines, context) {
           contents: [{ role: 'user', parts: [{ text: payload }] }],
           generationConfig
         })
-      }, 40000);
+      }, lines.length <= 8 ? 20000 : 45000);
       body = await res.json().catch(() => ({}));
     } catch (e) {
       res = { ok: false, status: 504 };
@@ -156,10 +158,12 @@ async function translate(lines, context) {
       try { arr = JSON.parse(text); } catch (_) { arr = []; }
       if (!Array.isArray(arr)) arr = [];
       chrome.storage.local.set({ goodText: model });
+      setState({ error: null });
       return lines.map((_, i) => String(arr[i] || '').trim());
     }
     const msg = (body.error && body.error.message) || String(res.status);
     if (classify(res.status, msg) === 'errKey') throw new XdubError('errKey', msg);
+    await setState({ error: `${model}: ${res.status} ${String(msg).slice(0, 140)}` });
     if (res.status === 400 && /think/i.test(msg) && generationConfig.thinkingConfig) {
       m.noThinking = { ...(m.noThinking || {}), [model]: true };
       continue;
