@@ -14,6 +14,8 @@ It runs on your own free Google Gemini API key. There is no account, no server a
 - Tries every available Gemini model (and Gemma as a fallback) so a busy model never blocks the dub
 - The video's own audio is lowered while the dub speaks and comes back in pauses
 - Yellow subtitles that also work in full screen
+- Subtitles-only mode: untick "Dub voice" to read the translation without the voice
+- Seeking forward or back is handled: the new position is voiced first
 - Dub languages: Turkish, English, German, French, Spanish, Italian, Portuguese, Russian, Arabic, Persian, Japanese, Korean, Chinese, Hindi
 - Interface in English and Turkish
 - Continues automatically when you move to the next video

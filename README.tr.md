@@ -14,6 +14,8 @@ Senin ücretsiz Google Gemini API anahtarınla çalışır. Hesap, sunucu ya da 
 - Bütün uygun Gemini modellerini (yedek olarak Gemma'yı da) sırayla dener, meşgul bir model dublajı durdurmaz
 - Dublaj konuşurken videonun sesi kısılır, aralarda geri açılır
 - Tam ekranda da çalışan sarı altyazı
+- Yalnızca altyazı modu: "Dublaj sesi" işaretini kaldırınca çeviriyi sessiz, sadece altyazı olarak okursun
+- İleri ya da geri sarınca yeni konum öncelikle seslendirilir
 - Dublaj dilleri: Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, Rusça, Arapça, Farsça, Japonca, Korece, Çince, Hintçe
 - Türkçe ve İngilizce arayüz
 - Sonraki videoya geçince dublaj kendiliğinden sürer

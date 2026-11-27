@@ -27,6 +27,8 @@
     applyStyle();
     if (current && current.el) current.el.volume = settings.dubVolume / 100;
     if (!settings.subtitles) hideSubtitle();
+    if (!settings.dubVoice) stopAudio();
+    else if (!old.dubVoice && running) kickVoices();
     if (running && old.targetLanguage !== settings.targetLanguage) restart();
   });
 
@@ -234,6 +236,7 @@
   let lastStatusAt = 0;
   let fatal = null;
   const busy = { male: false, female: false, translate: false };
+  let voiceEpoch = 0;
 
   function errorText(res) {
     if (res.error === 'errGeneric') return T('errGeneric', res.detail || '');
@@ -294,6 +297,7 @@
 
   // ---------- seslendirme döngüsü ----------
   function gendersNeeded() {
+    if (!settings.dubVoice) return [];
     return settings.voiceMode === 'auto' ? ['male', 'female'] : [settings.voiceMode];
   }
 
@@ -333,13 +337,15 @@
     if (busy[g]) return;
     busy[g] = true;
     const my = session;
+    const myEpoch = voiceEpoch;
     let errors = 0;
     try {
-      while (running && my === session) {
+      while (running && my === session && myEpoch === voiceEpoch) {
         const i = nextNeeding(g);
         if (i < 0) break;
         const res = await bg({ type: 'tts', text: trans[i], gender: g });
         if (!running || my !== session) return;
+        if (res.error === 'flushed') continue;
         if (res.error) {
           if (res.error === 'errKey' || res.error === 'errNoModel') return fail(errorText(res));
           errors++;
@@ -355,7 +361,7 @@
         report();
       }
     } finally {
-      busy[g] = false;
+      if (myEpoch === voiceEpoch) busy[g] = false;
     }
   }
 
@@ -482,12 +488,12 @@
     if (settings.subtitles && subIdx >= 0 && trans[subIdx]) showSubtitle(trans[subIdx]);
     else hideSubtitle();
 
-    if (video.paused) return;
+    if (video.paused || !settings.dubVoice) return;
 
     // bekleyen başlangıç (cinsiyeti anlamak için kısa gecikme)
     if (pendingStart != null) {
       const seg = segs[pendingStart];
-      if (!seg || t < seg.start || t > seg.start + 2500) { pendingStart = null; }
+      if (!seg || t < seg.start || t > Math.max(seg.start + 2500, seg.end - 400)) { pendingStart = null; }
       else if (t - seg.start >= 320 || settings.voiceMode !== 'auto') {
         const i = pendingStart;
         pendingStart = null;
@@ -501,7 +507,7 @@
     for (let i = Math.max(0, k - 1); i <= k + 1 && i < segs.length; i++) {
       const seg = segs[i];
       if (played.has(i) || t < seg.start) continue;
-      if (t > seg.start + 2500) { played.add(i); continue; }
+      if (t > Math.max(seg.start + 2500, seg.end - 400)) { played.add(i); continue; }
       if (audio[i] && (audio[i].male || audio[i].female)) {
         if (current && current.i !== i && !current.el.ended) {
           // önceki satır hâlâ konuşuyorsa kısa bir süre bekle
@@ -564,6 +570,13 @@
       if (!trans[i]) continue;
       for (const g of genders) { need++; if (audio[i] && audio[i][g]) have++; }
     }
+    if (!genders.length) {
+      let total = 0, done = 0;
+      for (let i = indexAt(prepStart); i < segs.length && segs[i].start < end; i++) {
+        total++; if (trans[i] != null) done++;
+      }
+      return total ? Math.round((done / total) * 100) : 100;
+    }
     if (need === 0) return untranslated ? 0 : 100;
     return Math.min(100, Math.round((have / need) * 100));
   }
@@ -586,10 +599,20 @@
   }
 
   // ---------- olaylar ----------
+  let seekTimer = null;
   function onSeek() {
     stopAudio();
     played = new Set();
     hideSubtitle();
+    // eski konum için sırada bekleyen seslendirmeleri bırak, yeni konuma öncelik ver
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(() => {
+      bg({ type: 'ttsFlush' });
+      voiceEpoch++;
+      busy.male = busy.female = false;
+      kickVoices();
+      if (!busy.translate) translateLoop();
+    }, 250);
   }
   function onPause() { if (current && current.el) current.el.pause(); }
   function onPlay() {

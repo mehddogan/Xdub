@@ -7,6 +7,7 @@ var XDUB_DEFAULTS = {
   voiceMode: 'auto',        // auto | male | female  (erkek: Charon, kadın: Kore)
   duckVolume: 20,           // dublaj konuşurken video sesi (%)
   dubVolume: 100,           // dublaj sesi (%)
+  dubVoice: true,          // kapalıysa yalnızca altyazı
   subtitles: true,
   subtitleColor: '#FFD400',
   subtitleSize: 28,
@@ -57,6 +58,7 @@ var XDUB_TEXT = {
     stRetrying: 'Gemini modelleri meşgul, yeniden deneniyor…',
     duckVolume: 'Dublaj konuşurken video sesi',
     dubVolume: 'Dublaj sesi',
+    dubVoice: 'Dublaj sesi (kapatırsan yalnızca altyazı)',
     subtitles: 'Altyazı göster',
     subtitleColor: 'Altyazı rengi',
     subtitleSize: 'Altyazı boyutu',
@@ -102,6 +104,7 @@ var XDUB_TEXT = {
     stRetrying: 'Gemini models are busy, retrying…',
     duckVolume: 'Video volume while dub speaks',
     dubVolume: 'Dub volume',
+    dubVoice: 'Dub voice (turn off for subtitles only)',
     subtitles: 'Show subtitles',
     subtitleColor: 'Subtitle colour',
     subtitleSize: 'Subtitle size',

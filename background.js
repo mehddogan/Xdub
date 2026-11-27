@@ -346,8 +346,11 @@ class VoiceSession {
     throw lastErr || new XdubError('errNoModel');
   }
 
-  speak(text) {
-    const job = this.queue.then(() => this._speak(text));
+  speak(text, cancelled) {
+    const job = this.queue.then(() => {
+      if (cancelled && cancelled()) throw new XdubError('flushed');
+      return this._speak(text);
+    });
     this.queue = job.catch(() => {});
     return job;
   }
@@ -376,22 +379,37 @@ class VoiceSession {
   }
 }
 
-const voices = new Map();
+// her ses için iki paralel oturum: ileri/geri sarınca yeni konum beklemeden seslendirilir
+const voices = new Map();   // gender -> [VoiceSession, VoiceSession]
+let flushEpoch = 0;
 
-async function tts(text, gender) {
-  const s = await getSettings();
+function pool(gender) {
   const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
-  let v = voices.get(gender);
-  if (!v || v.voice !== name) {
-    if (v) v.close();
-    v = new VoiceSession(name);
-    voices.set(gender, v);
+  let p = voices.get(gender);
+  if (!p) {
+    p = [new VoiceSession(name), new VoiceSession(name)];
+    p.forEach((v) => { v.waiting = 0; });
+    voices.set(gender, p);
   }
-  return v.speak(text);
+  return p;
 }
 
+async function tts(text, gender) {
+  const epoch = flushEpoch;
+  const p = pool(gender);
+  const v = p.reduce((a, b) => (b.waiting < a.waiting ? b : a));
+  v.waiting++;
+  try {
+    return await v.speak(text, () => epoch !== flushEpoch);
+  } finally {
+    v.waiting--;
+  }
+}
+
+function flushVoices() { flushEpoch++; }
+
 function closeVoices() {
-  for (const v of voices.values()) v.close();
+  for (const p of voices.values()) p.forEach((v) => v.close());
   voices.clear();
 }
 
@@ -475,6 +493,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           jobStart();
           try { sendResponse({ result: await translate(msg.lines, msg.context || []) }); } finally { jobEnd(); }
           break;
+        case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':
           jobStart();
           try { sendResponse({ pcm: await tts(msg.text, msg.gender) }); } finally { jobEnd(); }
