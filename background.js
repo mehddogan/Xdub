@@ -114,10 +114,16 @@ async function translate(lines, context) {
     `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
   const payload = JSON.stringify({ context, lines });
 
-  // daha önce çalışan modeli öne al
-  const { goodText } = await chrome.storage.local.get('goodText');
-  if (goodText && m.text.includes(goodText) && m.textIdx === 0 && m.text[0] !== goodText) {
-    m.text = [goodText, ...m.text.filter((x) => x !== goodText)];
+  // daha önce çalışan modeli öne al, son bir saatte sürekli hata veren modelleri sona at
+  const { goodText, badText = {} } = await chrome.storage.local.get(['goodText', 'badText']);
+  if (m.textIdx === 0 && !m.ordered) {
+    const nowT = Date.now();
+    const bad = (id) => (badText[id] || 0) > nowT;
+    m.text = [...m.text.filter((x) => !bad(x)), ...m.text.filter((x) => bad(x))];
+    if (goodText && m.text.includes(goodText) && !bad(goodText)) {
+      m.text = [goodText, ...m.text.filter((x) => x !== goodText)];
+    }
+    m.ordered = true;
   }
 
   let rateWaits = 0;
@@ -180,7 +186,12 @@ async function translate(lines, context) {
       await sleep(Math.min(20, Math.max(4, retryDelaySeconds(body))) * 1000);
       continue;
     }
-    // bu model şu an kullanılamıyor: sıradakini dene
+    // bu model şu an kullanılamıyor: bir saat boyunca atla, sıradakini dene
+    {
+      const { badText: b = {} } = await chrome.storage.local.get('badText');
+      b[model] = Date.now() + 3600 * 1000;
+      await chrome.storage.local.set({ badText: b });
+    }
     m.textIdx++;
     rateWaits = 0;
     transient = 0;

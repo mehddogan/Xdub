@@ -532,6 +532,15 @@
     const parent = document.fullscreenElement || document.body;
     if (box.parentNode !== parent) parent.appendChild(box);
     applyStyle();
+    // altyazıyı ekranın değil videonun alt kısmına yerleştir
+    if (video) {
+      const r = video.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        box.style.left = `${r.left + r.width / 2}px`;
+        box.style.bottom = `${Math.max(0, window.innerHeight - r.bottom) + r.height * 0.1}px`;
+        box.style.maxWidth = `${r.width * 0.9}px`;
+      }
+    }
     if (box.textContent !== text) box.textContent = text;
     box.classList.add('xdub-visible');
   }
