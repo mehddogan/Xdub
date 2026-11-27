@@ -1,5 +1,5 @@
 XDUB – YOUTUBE İÇİN YAPAY ZEKÂ DUBLAJI
-Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
+Geliştiren: Mehti Doğan · Sürüm 2.6.0 · https://github.com/mehddogan/Xdub
 ==========================================================
 
 Xdub, YouTube'daki yabancı dildeki videoları Türkçe (ya da 13 dilden biriyle)
