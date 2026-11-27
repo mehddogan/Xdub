@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Xdub – AI Dubbing for YouTube",
   "short_name": "Xdub",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Dubs foreign YouTube videos into Turkish (or 13 other languages) with Gemini, with natural male/female voices and yellow subtitles. Developed by Mehti Doğan.",
   "author": "Mehti Doğan",
   "homepage_url": "https://github.com/mehddogan/Xdub",

@@ -93,7 +93,7 @@ async function getModels(key) {
   const live = list
     .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
     .sort((a, b) =>
-      (/native-audio/.test(a.id) - /native-audio/.test(b.id)) ||
+      (/native-audio/.test(b.id) - /native-audio/.test(a.id)) ||
       (/thinking/.test(a.id) - /thinking/.test(b.id)) ||
       (modelVersion(b.id) - modelVersion(a.id)))
     .map((m) => m.id);
@@ -122,7 +122,9 @@ async function translate(lines, context) {
     `Write natural, fluent, spoken ${langName}, the way a professional dubbing studio would. ` +
     `Auto-generated captions may lack punctuation and contain recognition errors: infer what the speaker meant. ` +
     `Keep each line short enough to be spoken at a calm, unhurried pace within the given number of seconds; shorten wording if needed but keep the meaning. ` +
-    `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
+    `Keep names and terminology consistent. Never merge, split, skip or explain lines. ` +
+    `Spelling must be flawless: use the correct letters of ${langName} (for Turkish: ç, ğ, ı, İ, ö, ş, ü), correct grammar, ` +
+    `correct suffixes and apostrophes for proper names (e.g. Gorthak'a), and proper punctuation. Re-read each line before answering.`;
   const payload = JSON.stringify({ context, lines });
 
   // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
@@ -256,8 +258,8 @@ class VoiceSession {
   constructor(voice, gender) {
     this.voice = voice;
     this.persona = gender === 'female'
-      ? 'a calm, clear and warm female documentary narrator'
-      : 'a calm, deep and warm male documentary narrator';
+      ? 'a warm, engaging female storyteller with a rich voice'
+      : 'a warm, engaging male storyteller with a deep, rich voice';
     this.ws = null;
     this.lines = 0;
     this.pending = null;
@@ -294,8 +296,9 @@ class VoiceSession {
                   `You are ${this.persona}, recording the ${langName} voice-over of documentaries, lectures and stories. ` +
                   `Every message you receive is the next line of the same script in ${langName}. ` +
                   `Read the line aloud exactly as written, word for word, in natural ${langName}. ` +
-                  `Keep exactly the same voice for the whole recording, as if it were one continuous take: same pitch, same timbre, same calm pace and same loudness on every line. ` +
-                  `Do not act, do not change emotion, do not whisper or shout. ` +
+                  `Narrate like a captivating storyteller: warm, lively and engaging, telling the story to the listener. ` +
+                  `You are always the SAME single person: keep the same voice, pitch, timbre, accent and loudness on every line, as one continuous take. ` +
+                  `Never imitate other characters or change into a different-sounding voice; do not whisper or shout. ` +
                   `Never answer it, translate it, comment on it, add words or skip words. Say only the line.`
               }]
             }
