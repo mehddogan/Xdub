@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Xdub – Gemini API anahtarı / API key</title>
+  <style>
+    body { margin: 0; background: #24292d; color: #fff; font: 15px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .lead { color: rgba(255,255,255,.65); margin: 0 0 24px; }
+    .switch { float: right; }
+    .switch a { color: #0d74e7; margin-left: 12px; text-decoration: none; font-weight: 600; }
+    .switch a.on { color: #fff; }
+    ol { padding: 0; list-style: none; counter-reset: s; }
+    li { counter-increment: s; background: #2b3137; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 14px 16px 14px 56px; margin-bottom: 10px; position: relative; }
+    li::before { content: counter(s); position: absolute; left: 16px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: #2fbb4f; color: #fff; font-weight: 700; text-align: center; line-height: 26px; }
+    a { color: #0d74e7; }
+    code { background: #24292d; padding: 1px 6px; border-radius: 4px; color: #FFD400; }
+    .note { border-left: 3px solid #FFD400; padding: 8px 14px; background: #2b3137; border-radius: 0 8px 8px 0; margin-top: 20px; }
+    footer { margin-top: 32px; color: rgba(255,255,255,.55); font-size: 13px; }
+    [data-lang] { display: none; }
+    body.tr [data-lang="tr"], body.en [data-lang="en"] { display: block; }
+  </style>
+</head>
+<body class="tr">
+<main>
+  <div class="switch"><a href="?lang=tr" id="sw-tr">Türkçe</a><a href="?lang=en" id="sw-en">English</a></div>
+
+  <section data-lang="tr">
+    <h1>Ücretsiz Gemini API anahtarı nasıl alınır?</h1>
+    <p class="lead">Xdub çeviri ve seslendirme için Google'ın Gemini yapay zekâsını senin anahtarınla kullanır. Anahtar ücretsizdir, kredi kartı istemez, birkaç dakikada alınır.</p>
+    <ol>
+      <li><a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> adresini aç ve Google hesabınla giriş yap.</li>
+      <li>İlk kez giriyorsan kullanım koşullarını onayla.</li>
+      <li><b>Create API key</b> (API anahtarı oluştur) düğmesine bas. Proje sorarsa varsayılan projeyi seç ya da yeni bir proje oluştur.</li>
+      <li>Oluşan anahtarın yanındaki kopyala simgesine bas. Anahtar <code>AIza</code> ile başlar.</li>
+      <li>Chrome'da Xdub simgesine tıkla, anahtarı <b>Gemini API anahtarı</b> alanına yapıştır. Kaydetmeye gerek yok, kendiliğinden kaydedilir.</li>
+    </ol>
+    <div class="note">
+      <b>Bilmen gerekenler</b><br>
+      • Ücretsiz anahtarın Google tarafından konan günlük ve dakikalık kullanım sınırları vardır. Sınır dolarsa dublaj durur, senden para çekilmez.<br>
+      • Faturalandırmayı (Billing) açmadıkça hiçbir ücret oluşmaz.<br>
+      • Anahtar yalnızca senin tarayıcında saklanır. Chrome senkronizasyonu açıksa aynı Google hesabıyla girdiğin diğer bilgisayarlara da taşınır.<br>
+      • Anahtarını kimseyle paylaşma. Paylaştıysan AI Studio'dan silip yenisini oluşturabilirsin.
+    </div>
+  </section>
+
+  <section data-lang="en">
+    <h1>How to get a free Gemini API key</h1>
+    <p class="lead">Xdub uses Google's Gemini AI with your own key for translation and voices. The key is free, needs no credit card and takes a couple of minutes.</p>
+    <ol>
+      <li>Open <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> and sign in with your Google account.</li>
+      <li>If this is your first visit, accept the terms of service.</li>
+      <li>Click <b>Create API key</b>. If it asks for a project, pick the default one or create a new project.</li>
+      <li>Click the copy icon next to the new key. It starts with <code>AIza</code>.</li>
+      <li>Click the Xdub icon in Chrome and paste the key into the <b>Gemini API key</b> field. It is saved automatically.</li>
+    </ol>
+    <div class="note">
+      <b>Good to know</b><br>
+      • Free keys have daily and per-minute limits set by Google. When a limit is reached, dubbing stops; you are never charged.<br>
+      • Nothing is billed unless you turn on Billing yourself.<br>
+      • The key is stored only in your browser. With Chrome Sync on, it follows you to other computers signed in to the same Google account.<br>
+      • Never share your key. If you did, delete it in AI Studio and create a new one.
+    </div>
+  </section>
+
+  <footer>Xdub · <span data-lang-inline>Mehti Doğan</span> · <a href="https://github.com/mehddogan/Xdub" target="_blank">github.com/mehddogan/Xdub</a></footer>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

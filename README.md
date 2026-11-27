@@ -1,72 +1,64 @@
-# Xdub – Canlı Türkçe Dublaj
+# Xdub – AI Dubbing for YouTube
 
-**Geliştiren: Mehti Doğan** · [github.com/mehddogan](https://github.com/mehddogan)
+**Developed by [Mehti Doğan](https://github.com/mehddogan)** · [Türkçe](README.tr.md)
 
-Xdub, Chrome'da izlediğin yabancı dildeki videoları canlı olarak Türkçe seslendiren bir tarayıcı eklentisidir. YouTube başta olmak üzere ses çalan her sekmede çalışır.
+Xdub is a free Chrome extension that dubs foreign-language YouTube videos into **Turkish** or 13 other languages. Women are voiced by a female voice and men by a male voice, and the translation appears as yellow subtitles over the video.
 
-Çeviriyi ve seslendirmeyi Google'ın **Gemini 3.5 Live Translate** modeli yapar. Model konuşmacının tonunu, hızını ve ses perdesini koruduğu için kadın konuşmacı kadın sesiyle, erkek konuşmacı erkek sesiyle seslendirilir. Hazır robot seslere (Emel, Ahmet vb.) dayanmaz.
+It runs on your own free Google Gemini API key. There is no account, no server and no subscription: your browser talks directly to Google.
 
-## Özellikler
+## Features
 
-- Sekme sesini canlı olarak Türkçeye çevirip seslendirir (70'ten fazla dil)
-- Dublaj konuşurken orijinal sesi otomatik kısar, susunca geri açar
-- Videonun üstünde **sarı Türkçe altyazı** (tam ekranda da çalışır)
-- Altyazı rengi, boyutu ve ses düzeyleri ayarlanabilir
-- Hesap, sunucu ya da abonelik yok: ses doğrudan senin anahtarınla Google'a gider
-- API anahtarı yalnızca senin tarayıcında saklanır
+- Context-aware translation of the whole video with Gemini, not word-by-word live guessing
+- Two consistent natural Gemini voices (one female, one male), chosen by the speaker's pitch
+- The video's own audio is lowered while the dub speaks and comes back in pauses
+- Yellow subtitles that also work in full screen
+- Dub languages: Turkish, English, German, French, Spanish, Italian, Portuguese, Russian, Arabic, Persian, Japanese, Korean, Chinese, Hindi
+- Interface in English and Turkish
+- Continues automatically when you move to the next video
 
-## Kurulum
+## Install
 
-1. Bu depoyu indir: **Code → Download ZIP**, sonra zip'i bir klasöre aç.
-2. Chrome'da `chrome://extensions` adresini aç.
-3. Sağ üstten **Geliştirici modu**nu aç.
-4. **Paketlenmemiş öğe yükle** düğmesine bas ve açtığın `Xdub` klasörünü seç.
-5. Araç çubuğundaki yapboz simgesinden Xdub'ı sabitle.
+1. Download: **Code → Download ZIP**, then right-click the zip and choose **Extract All**.
+2. Move the extracted folder to a permanent place (Chrome runs the extension from it).
+3. Open `chrome://extensions`, turn on **Developer mode**.
+4. Click **Load unpacked** and select the folder that contains `manifest.json`.
+5. Pin Xdub from the puzzle icon.
 
-## Gemini API anahtarı (ücretsiz)
+Step-by-step instructions are also in [`INSTALL.txt`](INSTALL.txt).
 
-1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresine Google hesabınla gir.
-2. **Create API key** ile anahtar oluştur. Kart bilgisi gerekmez.
-3. Anahtarı Xdub penceresindeki alana yapıştır.
+## Get a free Gemini API key
 
-Ücretsiz anahtarın Google tarafından konan bir kullanım kotası vardır. Kota dolarsa o gün dublaj durur, para çekilmez.
+1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in.
+2. Click **Create API key** and copy it (it starts with `AIza`).
+3. Paste it into the Xdub popup.
 
-## Kullanım
+No credit card is needed. Free keys have limits set by Google; when one is reached, dubbing stops and you are not charged.
 
-Yabancı dilde bir video aç, Xdub simgesine tıkla, **Dublajı başlat** de. Durdurmak için aynı düğmeye bas.
+## How it works
 
-## Varsayılan ayarlar
+```
+YouTube captions ─▶ sentences ─▶ Gemini text model (translation with context)
+                                          │
+                     Gemini Live voices ◀─┘  (fixed female + male voice)
+                              │
+  speaker pitch picks the voice ─▶ played in sync with the video, video volume lowered
+```
 
-| Ayar | Varsayılan |
+| File | Role |
 |---|---|
-| Dublaj dili | Türkçe |
-| Konuşurken orijinal ses | %15 |
-| Sessiz anlarda orijinal ses | %100 |
-| Altyazı | Açık, sarı (`#FFD400`), 28 px |
+| `inject.js` | Runs in the YouTube page; captures the player's caption request and turns captions on |
+| `content.js` | Splits captions into sentences, schedules translation and voices, plays them in sync, shows subtitles |
+| `background.js` | Talks to Gemini: picks available models, translates, keeps one voice session per voice |
+| `popup.*`, `guide.*` | Settings and the API-key guide |
+| `common.js` | Defaults and English/Turkish texts |
 
-Arayüz renkleri: `#24292d` · `#2b3137` · `#ffffff` · `#2fbb4f` · `#0d74e7`
+## Limits
 
-## Nasıl çalışır
+- Works on YouTube videos that have captions (YouTube's automatic captions are enough).
+- The first seconds of a video need a short preparation time.
+- Gender detection is based on voice pitch, so music-heavy scenes or very deep/high voices can be misjudged. You can also force one voice in the settings.
+- Gemini models are subject to Google's free-tier limits and may change.
 
-```
-Sekme sesi ─▶ 16 kHz PCM ─▶ Gemini Live Translate (WebSocket)
-                                   │
-              Türkçe ses (24 kHz) ◀┤──▶ Türkçe metin ─▶ sarı altyazı
-                     │
-     orijinal ses kısılır, dublaj çalar
-```
-
-- `popup.*` – ayarlar ve başlat/durdur
-- `background.js` – oturum yönetimi
-- `offscreen.*`, `pcm-worklet.js` – ses yakalama, Gemini bağlantısı, çalma
-- `content.*` – video üstündeki altyazı
-
-## Bilinen sınırlar
-
-- Gemini Live Translate önizleme aşamasındadır; Google koşulları ve kotayı değiştirebilir.
-- Çeviri birkaç saniye geriden gelir.
-- Gürültülü müzikli sahnelerde ya da aynı anda konuşan kişilerde ses karışabilir.
-
-## Lisans
+## License
 
 MIT © 2026 Mehti Doğan

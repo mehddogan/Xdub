@@ -1,56 +1,661 @@
-// Xdub – videonun üstünde Türkçe altyazı
+// Xdub – YouTube sayfasındaki dublaj motoru
+// Altyazıyı alır, Gemini'ye çevirtir, sabit seslerle seslendirtir,
+// videoyla eş zamanlı çalar ve sarı altyazıyı gösterir.
 // Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
 
 (() => {
-  if (window.__xdubLoaded) return;
-  window.__xdubLoaded = true;
+  if (window.__xdubContent) return;
+  window.__xdubContent = true;
 
-  let box = null;
-  let hideTimer = null;
-  let style = { subtitleColor: '#FFD400', subtitleSize: 28 };
+  let settings = { ...XDUB_DEFAULTS };
+  let lang = 'tr';
+  const T = (k, ...a) => xdubT(k, lang, ...a);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function container() {
-    return document.fullscreenElement || document.body;
-  }
-
-  function ensureBox() {
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'xdub-subtitle';
-      box.setAttribute('aria-live', 'polite');
-    }
-    const parent = container();
-    if (box.parentNode !== parent) parent.appendChild(box);
+  async function loadSettings() {
+    const { settings: s = {} } = await chrome.storage.sync.get('settings');
+    settings = { ...XDUB_DEFAULTS, ...s };
+    lang = xdubUiLang(settings);
     applyStyle();
-    return box;
   }
+
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== 'sync' || !ch.settings) return;
+    const old = settings;
+    settings = { ...XDUB_DEFAULTS, ...(ch.settings.newValue || {}) };
+    lang = xdubUiLang(settings);
+    applyStyle();
+    if (current && current.el) current.el.volume = settings.dubVolume / 100;
+    if (!settings.subtitles) hideSubtitle();
+    if (running && (old.voiceMode !== settings.voiceMode || old.maleVoice !== settings.maleVoice ||
+        old.femaleVoice !== settings.femaleVoice)) {
+      if (old.maleVoice !== settings.maleVoice) dropAudio('male');
+      if (old.femaleVoice !== settings.femaleVoice) dropAudio('female');
+    }
+    if (running && old.targetLanguage !== settings.targetLanguage) restart();
+  });
+
+  // ---------- sayfa köprüsü (inject.js) ----------
+  const timedtextCache = [];
+  const ttListeners = new Set();
+  const waiters = new Map();
+  let reqId = 0;
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.__xdub !== 'from-page') return;
+    const d = e.data;
+    if (d.type === 'timedtext') {
+      timedtextCache.push({ url: d.url, body: d.body });
+      if (timedtextCache.length > 30) timedtextCache.shift();
+      ttListeners.forEach((f) => f(d));
+    } else if (d.id && waiters.has(d.id)) {
+      waiters.get(d.id)(d);
+      waiters.delete(d.id);
+    }
+  });
+
+  function toPage(type, extra = {}) {
+    return new Promise((resolve) => {
+      const id = ++reqId;
+      waiters.set(id, resolve);
+      window.postMessage({ __xdub: 'to-page', type, id, ...extra }, '*');
+      setTimeout(() => { if (waiters.has(id)) { waiters.delete(id); resolve(null); } }, 3000);
+    });
+  }
+
+  function bg(msg) {
+    return chrome.runtime.sendMessage({ target: 'background', ...msg })
+      .catch((e) => ({ error: 'errGeneric', detail: String(e.message || e) }));
+  }
+
+  function setStatus(status, error) {
+    const m = { type: 'status', status };
+    if (error !== undefined) m.error = error;
+    bg(m);
+  }
+
+  // ---------- altyazıyı alma ----------
+  function param(u, k) {
+    try { return new URL(u, location.href).searchParams.get(k); } catch (_) { return null; }
+  }
+
+  function matches(entry, track, videoId) {
+    return entry && entry.body &&
+      param(entry.url, 'lang') === track.languageCode &&
+      !param(entry.url, 'tlang') &&
+      (param(entry.url, 'kind') || '') === (track.kind || '') &&
+      (!videoId || !param(entry.url, 'v') || param(entry.url, 'v') === videoId);
+  }
+
+  function chooseTrack(tracks) {
+    const asr = tracks.find((t) => t.kind === 'asr');
+    const spoken = asr ? asr.languageCode.split('-')[0] : null;
+    if (spoken) {
+      const manual = tracks.find((t) => t.kind !== 'asr' && t.languageCode.split('-')[0] === spoken);
+      return manual || asr;
+    }
+    return tracks.find((t) => t.kind !== 'asr') || tracks[0];
+  }
+
+  async function fetchCaptionBody(track, videoId) {
+    let hit = timedtextCache.slice().reverse().find((e) => matches(e, track, videoId));
+    if (!hit) {
+      const wait = new Promise((resolve) => {
+        const f = (d) => { if (matches(d, track, videoId)) { ttListeners.delete(f); resolve(d); } };
+        ttListeners.add(f);
+        setTimeout(() => { ttListeners.delete(f); resolve(null); }, 8000);
+      });
+      await toPage('enableTrack', { track });
+      hit = await wait;
+    }
+    if (hit) return hit.body;
+    // son çare: altyazıyı doğrudan iste
+    try {
+      const u = new URL(track.baseUrl, location.href);
+      u.searchParams.set('fmt', 'json3');
+      const r = await fetch(u.toString(), { credentials: 'include' });
+      const body = await r.text();
+      if (body && body.length > 20) return body;
+    } catch (_) {}
+    return null;
+  }
+
+  // json3 ya da XML altyazıyı kelime listesine çevir
+  function parseCaptions(body) {
+    const words = [];
+    const trimmed = body.trim();
+    if (trimmed.startsWith('{')) {
+      let j;
+      try { j = JSON.parse(trimmed); } catch (_) { return []; }
+      for (const ev of j.events || []) {
+        if (!ev.segs) continue;
+        const st = ev.tStartMs || 0;
+        const dur = ev.dDurationMs || 0;
+        const segs = ev.segs.filter((s) => s.utf8 && s.utf8.trim());
+        segs.forEach((s, i) => {
+          const t = st + (s.tOffsetMs || 0);
+          const next = segs[i + 1];
+          const e = next ? st + (next.tOffsetMs || 0) : st + dur;
+          words.push({ t, e: Math.max(e, t + 120), w: s.utf8.replace(/\s+/g, ' ').trim() });
+        });
+      }
+    } else if (trimmed.startsWith('<')) {
+      const doc = new DOMParser().parseFromString(trimmed, 'text/xml');
+      const ps = doc.querySelectorAll('p');
+      if (ps.length) {
+        ps.forEach((p) => {
+          const st = +p.getAttribute('t') || 0;
+          const dur = +p.getAttribute('d') || 0;
+          const ss = p.querySelectorAll('s');
+          if (ss.length) {
+            ss.forEach((s, i) => {
+              const t = st + (+s.getAttribute('t') || 0);
+              const nx = ss[i + 1];
+              const e = nx ? st + (+nx.getAttribute('t') || 0) : st + dur;
+              const w = (s.textContent || '').trim();
+              if (w) words.push({ t, e: Math.max(e, t + 120), w });
+            });
+          } else {
+            const w = (p.textContent || '').replace(/\s+/g, ' ').trim();
+            if (w) words.push({ t: st, e: st + dur, w });
+          }
+        });
+      } else {
+        doc.querySelectorAll('text').forEach((n) => {
+          const st = Math.round((+n.getAttribute('start') || 0) * 1000);
+          const dur = Math.round((+n.getAttribute('dur') || 0) * 1000);
+          const tmp = document.createElement('textarea');
+          tmp.innerHTML = n.textContent || '';
+          const w = tmp.value.replace(/\s+/g, ' ').trim();
+          if (w) words.push({ t: st, e: st + dur, w });
+        });
+      }
+    }
+    words.sort((a, b) => a.t - b.t);
+    for (let i = 0; i < words.length; i++) {
+      const nx = words[i + 1];
+      // tek kelimelik (otomatik) altyazıda kelime süresini sınırla; tam satırlı altyazıda dokunma
+      const cue = /\s/.test(words[i].w);
+      let e = cue ? words[i].e : Math.min(words[i].e, words[i].t + 800);
+      if (nx && nx.t > words[i].t) e = Math.min(e, nx.t);
+      words[i].e = Math.max(e, words[i].t + 80);
+    }
+    return words;
+  }
+
+  // kelimeleri konuşma cümlelerine böl
+  function buildSegments(words) {
+    const raw = [];
+    let cur = null;
+    for (const w of words) {
+      if (cur) {
+        const gap = w.t - cur.end;
+        const len = cur.end - cur.start;
+        const sentenceEnd = /[.!?…]["'”)\]]?$/.test(cur.text);
+        if (gap > 650 || (len > 4500 && gap > 250) || (sentenceEnd && len > 1200) ||
+            (len > 7000 && /[,;:]$/.test(cur.text)) || len > 10000) {
+          raw.push(cur);
+          cur = null;
+        }
+      }
+      if (!cur) cur = { start: w.t, end: w.e, text: w.w };
+      else { cur.text += ' ' + w.w; cur.end = Math.max(cur.end, w.e); }
+    }
+    if (cur) raw.push(cur);
+
+    const out = [];
+    for (const s of raw) {
+      s.text = s.text.replace(/\s+/g, ' ').trim();
+      if (!s.text || /^[\[(♪].*[\])♪]$/.test(s.text)) continue;
+      const last = out[out.length - 1];
+      if (last && s.start - last.end < 400 && (last.end - last.start < 1000 || s.end - s.start < 700) &&
+          s.end - last.start < 11000) {
+        last.text += ' ' + s.text;
+        last.end = s.end;
+      } else {
+        out.push({ start: s.start, end: s.end, text: s.text });
+      }
+    }
+    out.forEach((s, i) => { s.next = out[i + 1] ? out[i + 1].start : s.end + 2500; });
+    return out;
+  }
+
+  // ---------- durum ----------
+  let running = false;
+  let session = 0;
+  let video = null;
+  let segs = [];
+  let trans = [];
+  let audio = [];
+  let played = new Set();
+  let current = null;
+  let pendingStart = null;
+  let tickTimer = null;
+  let savedVolume = null;
+  let restoreTimer = null;
+  let lastGender = 'male';
+  let lastStatusAt = 0;
+  let fatal = null;
+  const busy = { male: false, female: false, translate: false };
+
+  function errorText(res) {
+    if (res.error === 'errGeneric') return T('errGeneric', res.detail || '');
+    return T(res.error);
+  }
+
+  function nowMs() { return video ? video.currentTime * 1000 : 0; }
+
+  function indexAt(t) {
+    // ilk bitmemiş bölüm
+    let lo = 0, hi = segs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (segs[mid].end <= t) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+
+  // ---------- çeviri döngüsü ----------
+  async function translateLoop() {
+    if (busy.translate) return;
+    busy.translate = true;
+    const my = session;
+    try {
+      while (running && my === session) {
+        const from = indexAt(nowMs());
+        let startIdx = -1;
+        for (let i = from; i < segs.length; i++) if (trans[i] == null) { startIdx = i; break; }
+        if (startIdx < 0) for (let i = 0; i < from; i++) if (trans[i] == null) { startIdx = i; break; }
+        if (startIdx < 0) break;
+        const batch = [];
+        for (let i = startIdx; i < segs.length && batch.length < 40 && trans[i] == null; i++) batch.push(i);
+        const context = segs.slice(Math.max(0, startIdx - 6), startIdx).map((s) => s.text);
+        const lines = batch.map((i) => ({
+          text: segs[i].text,
+          seconds: +((Math.max(segs[i].end, Math.min(segs[i].next, segs[i].end + 1000)) - segs[i].start) / 1000).toFixed(1)
+        }));
+        const res = await bg({ type: 'translate', lines, context });
+        if (!running || my !== session) return;
+        if (res.error) {
+          if (res.error === 'errKey' || res.error === 'errNoModel' || res.error === 'errQuota') {
+            return fail(errorText(res));
+          }
+          setStatus(T('stTranslating'), errorText(res));
+          await sleep(4000);
+          continue;
+        }
+        batch.forEach((i, k) => { trans[i] = res.result[k] || ''; });
+        report(true);
+        kickVoices();
+      }
+    } finally {
+      busy.translate = false;
+    }
+  }
+
+  // ---------- seslendirme döngüsü ----------
+  function gendersNeeded() {
+    return settings.voiceMode === 'auto' ? ['male', 'female'] : [settings.voiceMode];
+  }
+
+  function kickVoices() {
+    for (const g of gendersNeeded()) voiceLoop(g);
+  }
+
+  function nextNeeding(g) {
+    const t = nowMs();
+    for (let i = indexAt(t); i < segs.length; i++) {
+      if (segs[i].start - t > 60000) return -1;     // en fazla 1 dakika önden hazırla
+      if (trans[i] == null) return -1;               // çeviri bekleniyor
+      if (!trans[i]) continue;
+      if (audio[i] && audio[i][g]) continue;
+      if (played.has(i)) continue;
+      return i;
+    }
+    return -1;
+  }
+
+  function pcmToWav(b64) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const buf = new ArrayBuffer(44 + len);
+    const v = new DataView(buf);
+    const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    wr(0, 'RIFF'); v.setUint32(4, 36 + len, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 24000, true); v.setUint32(28, 48000, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); wr(36, 'data'); v.setUint32(40, len, true);
+    const bytes = new Uint8Array(buf, 44);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return { url: URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })), dur: len / 48000 };
+  }
+
+  async function voiceLoop(g) {
+    if (busy[g]) return;
+    busy[g] = true;
+    const my = session;
+    let errors = 0;
+    try {
+      while (running && my === session) {
+        const i = nextNeeding(g);
+        if (i < 0) break;
+        const res = await bg({ type: 'tts', text: trans[i], gender: g });
+        if (!running || my !== session) return;
+        if (res.error) {
+          if (res.error === 'errKey' || res.error === 'errNoModel') return fail(errorText(res));
+          errors++;
+          setStatus(statusLine(), errorText(res));
+          if (errors > 4) { await sleep(8000); errors = 0; } else await sleep(1500);
+          continue;
+        }
+        errors = 0;
+        if (!res.pcm) continue;
+        audio[i] = audio[i] || {};
+        if (audio[i][g]) URL.revokeObjectURL(audio[i][g].url);
+        audio[i][g] = pcmToWav(res.pcm);
+        report();
+      }
+    } finally {
+      busy[g] = false;
+    }
+  }
+
+  function dropAudio(g) {
+    audio.forEach((a) => { if (a && a[g]) { URL.revokeObjectURL(a[g].url); delete a[g]; } });
+  }
+
+  // ---------- konuşanın cinsiyeti: ses perdesinden ----------
+  let actx = null, analyser = null, pitchTimer = null, pitchBuf = null;
+  const pitches = [];
+
+  function setupPitch() {
+    if (actx || settings.voiceMode !== 'auto') return;
+    try {
+      if (!video.captureStream) return;
+      const stream = video.captureStream();
+      if (!stream.getAudioTracks().length) return;
+      actx = new AudioContext();
+      const src = actx.createMediaStreamSource(stream);
+      analyser = actx.createAnalyser();
+      analyser.fftSize = 2048;
+      src.connect(analyser);
+      const mute = actx.createGain();
+      mute.gain.value = 0;
+      analyser.connect(mute).connect(actx.destination);
+      pitchBuf = new Float32Array(analyser.fftSize);
+      pitchTimer = setInterval(samplePitch, 60);
+    } catch (_) {
+      teardownPitch();
+    }
+  }
+
+  function teardownPitch() {
+    clearInterval(pitchTimer);
+    pitchTimer = null;
+    if (actx) actx.close().catch(() => {});
+    actx = analyser = null;
+    pitches.length = 0;
+  }
+
+  function samplePitch() {
+    if (!analyser || !video || video.paused) return;
+    if (actx.state !== 'running') actx.resume().catch(() => {});
+    analyser.getFloatTimeDomainData(pitchBuf);
+    const sr = actx.sampleRate / 2;            // yarı örnekleme ile hız kazan
+    const n = pitchBuf.length >> 1;
+    const x = new Float32Array(n);
+    let rms = 0;
+    for (let i = 0; i < n; i++) { x[i] = pitchBuf[i * 2]; rms += x[i] * x[i]; }
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.012) return;
+    const minLag = Math.floor(sr / 320), maxLag = Math.floor(sr / 70);
+    let best = 0, bestLag = 0, e0 = 0;
+    for (let i = 0; i < n; i++) e0 += x[i] * x[i];
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let s = 0;
+      for (let i = 0; i < n - lag; i++) s += x[i] * x[i + lag];
+      if (s > best) { best = s; bestLag = lag; }
+    }
+    if (!bestLag || best / e0 < 0.45) return;
+    pitches.push({ t: nowMs(), f: sr / bestLag });
+    if (pitches.length > 200) pitches.splice(0, pitches.length - 200);
+  }
+
+  function genderFor(seg) {
+    if (settings.voiceMode !== 'auto') return settings.voiceMode;
+    const t = nowMs();
+    const fs = pitches.filter((p) => p.t >= seg.start - 150 && p.t <= t).map((p) => p.f).sort((a, b) => a - b);
+    if (fs.length >= 3) lastGender = fs[fs.length >> 1] > 165 ? 'female' : 'male';
+    return lastGender;
+  }
+
+  // ---------- çalma ----------
+  function duck() {
+    clearTimeout(restoreTimer);
+    if (savedVolume == null) savedVolume = video.volume;
+    video.volume = Math.max(0, Math.min(1, savedVolume * settings.duckVolume / 100));
+  }
+
+  function scheduleRestore() {
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => {
+      if (!current && savedVolume != null && video) { video.volume = savedVolume; savedVolume = null; }
+    }, 700);
+  }
+
+  function stopAudio() {
+    if (current && current.el) { try { current.el.pause(); } catch (_) {} }
+    current = null;
+    pendingStart = null;
+    scheduleRestore();
+  }
+
+  function play(i, g) {
+    const pick = (audio[i] && (audio[i][g] || audio[i].male || audio[i].female));
+    if (!pick) return false;
+    stopAudio();
+    const el = new Audio(pick.url);
+    el.volume = settings.dubVolume / 100;
+    el.preservesPitch = true;
+    const avail = Math.max(800, segs[i].next - nowMs() - 120);
+    const rate = Math.min(1.45, Math.max(1, (pick.dur * 1000) / avail));
+    el.playbackRate = rate * (video.playbackRate || 1);
+    el.onended = () => { if (current && current.el === el) { current = null; scheduleRestore(); } };
+    current = { i, el };
+    el.play().catch(() => {});
+    duck();
+    return true;
+  }
+
+  function tick() {
+    if (!running || !video) return;
+    const t = nowMs();
+    kickVoices();
+    if (!busy.translate) translateLoop();
+
+    // altyazı
+    let subIdx = current ? current.i : -1;
+    if (subIdx < 0) {
+      const k = indexAt(t);
+      if (segs[k] && segs[k].start <= t) subIdx = k;
+    }
+    if (settings.subtitles && subIdx >= 0 && trans[subIdx]) showSubtitle(trans[subIdx]);
+    else hideSubtitle();
+
+    if (video.paused) return;
+
+    // bekleyen başlangıç (cinsiyeti anlamak için kısa gecikme)
+    if (pendingStart != null) {
+      const seg = segs[pendingStart];
+      if (!seg || t < seg.start || t > seg.start + 2500) { pendingStart = null; }
+      else if (t - seg.start >= 320 || settings.voiceMode !== 'auto') {
+        const i = pendingStart;
+        pendingStart = null;
+        played.add(i);
+        play(i, genderFor(seg));
+      }
+      return;
+    }
+
+    const k = indexAt(t);
+    for (let i = Math.max(0, k - 1); i <= k + 1 && i < segs.length; i++) {
+      const seg = segs[i];
+      if (played.has(i) || t < seg.start) continue;
+      if (t > seg.start + 2500) { played.add(i); continue; }
+      if (audio[i] && (audio[i].male || audio[i].female)) {
+        if (current && current.i !== i && !current.el.ended) {
+          // önceki satır hâlâ konuşuyorsa kısa bir süre bekle
+          if (t - seg.start < 600) break;
+        }
+        pendingStart = i;
+        break;
+      }
+    }
+  }
+
+  // ---------- altyazı kutusu ----------
+  let box = null;
 
   function applyStyle() {
     if (!box) return;
-    box.style.color = style.subtitleColor;
-    box.style.fontSize = `${style.subtitleSize}px`;
+    box.style.color = settings.subtitleColor;
+    box.style.fontSize = `${settings.subtitleSize}px`;
   }
 
-  function show(text, final) {
-    const el = ensureBox();
-    el.textContent = text;
-    el.classList.add('xdub-visible');
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(hide, final ? 2500 : 6000);
+  function showSubtitle(text) {
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'xdub-subtitle';
+    }
+    const parent = document.fullscreenElement || document.body;
+    if (box.parentNode !== parent) parent.appendChild(box);
+    applyStyle();
+    if (box.textContent !== text) box.textContent = text;
+    box.classList.add('xdub-visible');
   }
 
-  function hide() {
+  function hideSubtitle() {
     if (box) box.classList.remove('xdub-visible');
   }
 
-  document.addEventListener('fullscreenchange', () => { if (box) ensureBox(); });
+  // ---------- durum satırı ----------
+  function statusLine() {
+    const done = trans.filter((x) => x != null).length;
+    const voiced = audio.filter((a) => a && (a.male || a.female)).length;
+    return T('stRunning', done, segs.length, voiced);
+  }
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === 'xdub-subtitle') show(msg.text, msg.final);
-    else if (msg.type === 'xdub-clear') hide();
-    else if (msg.type === 'xdub-style') {
-      style = { ...style, ...msg.settings };
-      applyStyle();
-    }
+  function report(force) {
+    const n = Date.now();
+    if (!force && n - lastStatusAt < 1500) return;
+    lastStatusAt = n;
+    setStatus(statusLine(), null);
+  }
+
+  // ---------- olaylar ----------
+  function onSeek() {
+    stopAudio();
+    played = new Set();
+    hideSubtitle();
+  }
+  function onPause() { if (current && current.el) current.el.pause(); }
+  function onPlay() {
+    if (current && current.el && !current.el.ended) current.el.play().catch(() => {});
+    setupPitch();
+  }
+
+  function attach() {
+    video.addEventListener('seeking', onSeek);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('play', onPlay);
+  }
+  function detach() {
+    if (!video) return;
+    video.removeEventListener('seeking', onSeek);
+    video.removeEventListener('pause', onPause);
+    video.removeEventListener('play', onPlay);
+  }
+
+  // ---------- başlat / durdur ----------
+  async function start() {
+    await loadSettings();
+    teardown();
+    running = true;
+    fatal = null;
+    const my = ++session;
+    video = document.querySelector('video.html5-main-video') || document.querySelector('video');
+    if (!video) return fail(T('errNotYoutube'));
+
+    setStatus(T('stLoadingCaptions'), null);
+    const info = await toPage('getTracks');
+    if (my !== session) return;
+    const tracks = (info && info.tracks) || [];
+    if (!tracks.length) return fail(T('errNoCaptions'));
+    const track = chooseTrack(tracks);
+    if (track.languageCode.split('-')[0] === settings.targetLanguage) return fail(T('errSameLang'));
+
+    const body = await fetchCaptionBody(track, info.videoId);
+    if (my !== session) return;
+    if (!body) return fail(T('errCaptionFetch'));
+    segs = buildSegments(parseCaptions(body));
+    if (!segs.length) return fail(T('errCaptionFetch'));
+    trans = new Array(segs.length).fill(null);
+    audio = new Array(segs.length);
+    played = new Set();
+
+    document.documentElement.classList.add('xdub-on');
+    attach();
+    setupPitch();
+    setStatus(T('stTranslating'), null);
+    tickTimer = setInterval(tick, 100);
+    translateLoop();
+  }
+
+  function teardown() {
+    session++;
+    running = false;
+    clearInterval(tickTimer);
+    tickTimer = null;
+    stopAudio();
+    clearTimeout(restoreTimer);
+    if (savedVolume != null && video) { video.volume = savedVolume; savedVolume = null; }
+    detach();
+    teardownPitch();
+    hideSubtitle();
+    document.documentElement.classList.remove('xdub-on');
+    audio.forEach((a) => { if (a) { if (a.male) URL.revokeObjectURL(a.male.url); if (a.female) URL.revokeObjectURL(a.female.url); } });
+    segs = []; trans = []; audio = []; played = new Set();
+    busy.male = busy.female = busy.translate = false;
+  }
+
+  function fail(message) {
+    fatal = message;
+    teardown();
+    bg({ type: 'stopped', status: T('stStopped'), error: message });
+  }
+
+  function stop() {
+    teardown();
+  }
+
+  let restarting = false;
+  async function restart() {
+    if (restarting) return;
+    restarting = true;
+    try { await start(); } finally { restarting = false; }
+  }
+
+  // YouTube'da başka videoya geçince dublajı yeni videoda sürdür
+  document.addEventListener('yt-navigate-finish', () => {
+    if (running) setTimeout(() => { if (running) restart(); }, 1200);
   });
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg) return;
+    if (msg.type === 'xdub-ping') { sendResponse({ ok: true }); return; }
+    if (msg.type === 'xdub-start') { start(); sendResponse({ ok: true }); return; }
+    if (msg.type === 'xdub-stop') { stop(); sendResponse({ ok: true }); return; }
+  });
+
+  loadSettings();
 })();

@@ -10,61 +10,75 @@
     <img src="icons/icon48.png" alt="" width="32" height="32">
     <div>
       <h1>Xdub</h1>
-      <p class="sub">Canlı Türkçe dublaj</p>
+      <p class="sub" data-i18n="subtitle"></p>
     </div>
   </header>
 
   <section class="card">
-    <div id="status" class="status">Hazır</div>
+    <div id="status" class="status"></div>
     <div id="error" class="error" hidden></div>
-    <button id="toggle" class="primary">Dublajı başlat</button>
+    <button id="toggle" class="primary"></button>
   </section>
 
   <section class="card">
-    <label for="apiKey">Gemini API anahtarı</label>
+    <label for="apiKey" data-i18n="apiKey"></label>
     <input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
-    <a class="hint" href="https://aistudio.google.com/apikey" target="_blank">Ücretsiz anahtar al →</a>
+    <a class="hint" id="guideLink" href="#" data-i18n="getKey"></a>
 
-    <label for="targetLanguage">Dublaj dili</label>
-    <select id="targetLanguage">
-      <option value="tr">Türkçe</option>
-      <option value="en">İngilizce</option>
-      <option value="de">Almanca</option>
-      <option value="fr">Fransızca</option>
-      <option value="es">İspanyolca</option>
-      <option value="it">İtalyanca</option>
-      <option value="ru">Rusça</option>
-      <option value="ar">Arapça</option>
-      <option value="fa">Farsça</option>
+    <label for="targetLanguage" data-i18n="targetLanguage"></label>
+    <select id="targetLanguage"></select>
+
+    <label for="voiceMode" data-i18n="voiceMode"></label>
+    <select id="voiceMode">
+      <option value="auto" data-i18n="voiceAuto"></option>
+      <option value="male" data-i18n="voiceMale"></option>
+      <option value="female" data-i18n="voiceFemale"></option>
     </select>
 
-    <label for="duckVolume">Konuşurken orijinal ses <span id="duckVolumeVal"></span></label>
+    <div class="row two">
+      <div class="half">
+        <label for="maleVoice" data-i18n="maleVoice"></label>
+        <select id="maleVoice"></select>
+      </div>
+      <div class="half">
+        <label for="femaleVoice" data-i18n="femaleVoice"></label>
+        <select id="femaleVoice"></select>
+      </div>
+    </div>
+
+    <label for="duckVolume"><span data-i18n="duckVolume"></span> <b id="duckVolumeVal"></b></label>
     <input id="duckVolume" type="range" min="0" max="100" step="5">
 
-    <label for="originalVolume">Sessiz anlarda orijinal ses <span id="originalVolumeVal"></span></label>
-    <input id="originalVolume" type="range" min="0" max="100" step="5">
-
-    <label for="dubVolume">Dublaj sesi <span id="dubVolumeVal"></span></label>
-    <input id="dubVolume" type="range" min="10" max="150" step="5">
+    <label for="dubVolume"><span data-i18n="dubVolume"></span> <b id="dubVolumeVal"></b></label>
+    <input id="dubVolume" type="range" min="10" max="100" step="5">
   </section>
 
   <section class="card">
-    <label class="row"><input id="subtitles" type="checkbox"> Türkçe altyazı göster</label>
-    <div class="row two">
-      <label for="subtitleColor">Altyazı rengi</label>
+    <label class="check"><input id="subtitles" type="checkbox"> <span data-i18n="subtitles"></span></label>
+    <div class="row between">
+      <span data-i18n="subtitleColor"></span>
       <input id="subtitleColor" type="color">
     </div>
-    <label for="subtitleSize">Altyazı boyutu <span id="subtitleSizeVal"></span></label>
+    <label for="subtitleSize"><span data-i18n="subtitleSize"></span> <b id="subtitleSizeVal"></b></label>
     <input id="subtitleSize" type="range" min="16" max="48" step="2">
-    <label class="row"><input id="echo" type="checkbox"> Video zaten Türkçeyse de seslendir</label>
-    <button id="reset" class="link">Varsayılanlara dön</button>
+
+    <div class="row between">
+      <span data-i18n="uiLang"></span>
+      <select id="uiLang" class="small">
+        <option value="auto">Auto</option>
+        <option value="tr">Türkçe</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <button id="reset" class="link" data-i18n="reset"></button>
   </section>
 
   <footer>
-    Geliştiren: <strong>Mehti Doğan</strong> ·
+    <span data-i18n="developer"></span>: <strong>Mehti Doğan</strong> ·
     <a href="https://github.com/mehddogan/Xdub" target="_blank">github.com/mehddogan/Xdub</a>
   </footer>
 
+  <script src="common.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

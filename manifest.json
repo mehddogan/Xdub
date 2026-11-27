@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Xdub – Canlı Türkçe Dublaj",
+  "name": "Xdub – AI Dubbing for YouTube",
   "short_name": "Xdub",
-  "version": "1.0.2",
-  "description": "Yabancı dildeki videoları Gemini Live Translate ile canlı olarak Türkçe seslendirir ve sarı altyazı gösterir. Geliştiren: Mehti Doğan.",
+  "version": "2.0.0",
+  "description": "Dubs foreign YouTube videos into Turkish (or 13 other languages) with Gemini, with natural male/female voices and yellow subtitles. Developed by Mehti Doğan.",
   "author": "Mehti Doğan",
   "homepage_url": "https://github.com/mehddogan/Xdub",
   "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvISIId6mZkbfl8136fQmOutz5j6OPTEimIHWuqaCs4BeMILSYqyArcdUJb6NldcUul0OZ0bqJS6FKWETcGgR1Ui8UxWHKsHliXq/7TvtW+gboaQAUzzqjs4BY/gb/m6zlVsE2pGePbj6P5AUmseGnTAdSIKrAtgQMdMBkThYTB82EBT5sbhB9R2cY5aQAnTGN7sDTw2e189GUk0JzAbwPyidnEuj2K2OvUt+PZKEZGFcuKPcX2aa+BGF+KRa7yK1TqfaE010ZrD8PRodT029TgtQSLPjQdRhYP/g+BxZXr+AYcao6U4zHTSPEm+QYJXxRyagdzZzrKQV+GmuA6ihKwIDAQAB",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -24,13 +25,39 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["tabCapture", "offscreen", "storage", "activeTab", "scripting"],
-  "host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["*://*.youtube.com/*"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "inject.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "common.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ]

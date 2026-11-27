@@ -1,13 +1,21 @@
-// Xdub – arka plan (service worker)
+// Xdub – arka plan: Gemini ile çeviri ve sabit seslerle seslendirme
 // Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
 
-const OFFSCREEN_URL = 'offscreen.html';
+importScripts('common.js');
+
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function getSettings() {
+  const { settings = {} } = await chrome.storage.sync.get('settings');
+  return { ...XDUB_DEFAULTS, ...settings };
+}
 
 async function setState(patch) {
   const { state = {} } = await chrome.storage.session.get('state');
-  const next = { ...state, ...patch };
-  await chrome.storage.session.set({ state: next });
-  return next;
+  await chrome.storage.session.set({ state: { ...state, ...patch } });
 }
 
 async function getState() {
@@ -15,95 +23,360 @@ async function getState() {
   return state;
 }
 
-async function hasOffscreen() {
-  const contexts = await chrome.runtime.getContexts({
-    contextTypes: ['OFFSCREEN_DOCUMENT'],
-    documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)]
-  });
-  return contexts.length > 0;
+class XdubError extends Error {
+  constructor(code, detail) { super(detail || code); this.code = code; }
 }
 
-async function ensureOffscreen() {
-  if (await hasOffscreen()) return;
-  await chrome.offscreen.createDocument({
-    url: OFFSCREEN_URL,
-    reasons: ['USER_MEDIA', 'AUDIO_PLAYBACK'],
-    justification: 'Sekme sesini yakalayıp çeviriye göndermek ve Türkçe dublajı çalmak için.'
-  });
+function classify(status, message) {
+  const m = String(message || '');
+  if (/api key not valid|API_KEY_INVALID|api key expired|permission denied|unauthenticated/i.test(m)) return 'errKey';
+  if (status === 429 || /quota|exhausted|rate limit/i.test(m)) return 'errQuota';
+  return null;
 }
 
-async function closeOffscreen() {
-  if (await hasOffscreen()) {
-    try { await chrome.offscreen.closeDocument(); } catch (_) {}
+// ---------- uygun modelleri bul ----------
+let models = null;
+
+function modelVersion(id) {
+  const m = id.match(/gemini-(\d+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+async function getModels(key) {
+  if (models && models.key === key) return models;
+  const res = await fetch(`${API}/models?pageSize=1000&key=${encodeURIComponent(key)}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (body.error && body.error.message) || res.status;
+    throw new XdubError(classify(res.status, msg) || 'errGeneric', String(msg));
+  }
+  const list = (body.models || []).map((m) => ({
+    id: m.name.replace(/^models\//, ''),
+    methods: m.supportedGenerationMethods || []
+  }));
+  const text = list
+    .filter((m) => m.methods.includes('generateContent') && /gemini/.test(m.id) && /flash/.test(m.id) &&
+      !/(tts|image|live|audio|embed|robotics|computer|vision)/.test(m.id))
+    .sort((a, b) =>
+      (/lite/.test(a.id) - /lite/.test(b.id)) ||
+      (modelVersion(b.id) - modelVersion(a.id)) ||
+      (/(preview|exp)/.test(a.id) - /(preview|exp)/.test(b.id)))
+    .map((m) => m.id);
+  const live = list
+    .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
+    .sort((a, b) =>
+      (/native-audio/.test(b.id) - /native-audio/.test(a.id)) ||
+      (modelVersion(b.id) - modelVersion(a.id)))
+    .map((m) => m.id);
+  models = { key, text, live, textIdx: 0, liveIdx: 0 };
+  return models;
+}
+
+// ---------- çeviri ----------
+function retryDelaySeconds(body) {
+  try {
+    const d = (body.error.details || []).find((x) => x.retryDelay);
+    if (d) return parseFloat(d.retryDelay) || 0;
+  } catch (_) {}
+  return 0;
+}
+
+async function translate(lines, context) {
+  const s = await getSettings();
+  if (!s.apiKey) throw new XdubError('errNoKey');
+  const m = await getModels(s.apiKey);
+  const langName = (XDUB_LANGS[s.targetLanguage] || XDUB_LANGS.tr).en;
+  const system =
+    `You translate YouTube video subtitles into ${langName} for a voice dub. ` +
+    `Input is JSON {"context": [previous source lines], "lines": [{"text", "seconds"}]}. ` +
+    `Return a JSON array of strings with exactly one ${langName} translation per input line, in the same order. ` +
+    `Write natural, fluent, spoken ${langName}, the way a professional dubbing studio would. ` +
+    `Auto-generated captions may lack punctuation and contain recognition errors: infer what the speaker meant. ` +
+    `Keep each line short enough to be spoken in about the given number of seconds. ` +
+    `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
+  const payload = JSON.stringify({ context, lines });
+
+  let rateWaits = 0;
+  while (m.textIdx < m.text.length) {
+    const model = m.text[m.textIdx];
+    const res = await fetch(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: payload }] }],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+          responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
+        }
+      })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const text = (((body.candidates || [])[0] || {}).content || {}).parts
+        ?.map((p) => p.text || '').join('') || '[]';
+      let arr;
+      try { arr = JSON.parse(text); } catch (_) { arr = []; }
+      if (!Array.isArray(arr)) arr = [];
+      return lines.map((_, i) => String(arr[i] || '').trim());
+    }
+    const msg = (body.error && body.error.message) || String(res.status);
+    if (classify(res.status, msg) === 'errKey') throw new XdubError('errKey', msg);
+    const perMinute = res.status === 429 && !/per ?day|limit: 0\b/i.test(msg);
+    if (perMinute && rateWaits < 4) {
+      rateWaits++;
+      await sleep(Math.max(5, retryDelaySeconds(body)) * 1000);
+      continue;
+    }
+    // bu model kullanılamıyor ya da günlük kotası bitti: sıradakini dene
+    m.textIdx++;
+    rateWaits = 0;
+    if (m.textIdx >= m.text.length) {
+      throw new XdubError(res.status === 429 ? 'errQuota' : 'errNoModel', msg);
+    }
+  }
+  throw new XdubError('errNoModel');
+}
+
+// ---------- seslendirme: her ses için kalıcı bir Gemini Live oturumu ----------
+function joinBase64(chunks) {
+  let bin = '';
+  for (const c of chunks) bin += atob(c);
+  return btoa(bin);
+}
+
+class VoiceSession {
+  constructor(voice) {
+    this.voice = voice;
+    this.ws = null;
+    this.lines = 0;
+    this.pending = null;
+    this.queue = Promise.resolve();
+  }
+
+  close() {
+    if (this.ws) { try { this.ws.close(); } catch (_) {} }
+    this.ws = null;
+  }
+
+  connect(key, model, langName) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(key)}`);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; try { ws.close(); } catch (_) {} reject(new XdubError('errGeneric', 'setup timeout')); }
+      }, 12000);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          setup: {
+            model: `models/${model}`,
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } }
+            },
+            systemInstruction: {
+              parts: [{
+                text:
+                  `You are a professional ${langName} dubbing voice actor. ` +
+                  `Every message you receive is one line of a film script in ${langName}. ` +
+                  `Read the line aloud exactly as written, word for word, in natural ${langName} with fitting emotion. ` +
+                  `Never answer it, translate it, comment on it, add words or skip words. Say only the line.`
+              }]
+            }
+          }
+        }));
+      };
+      ws.onmessage = async (ev) => {
+        let data = ev.data;
+        if (data instanceof Blob) data = await data.text();
+        let msg;
+        try { msg = JSON.parse(data); } catch (_) { return; }
+        if (msg.setupComplete) {
+          if (!settled) { settled = true; clearTimeout(timer); resolve(ws); }
+          return;
+        }
+        const sc = msg.serverContent;
+        if (!sc || !this.pending || this.pending.ws !== ws) return;
+        if (sc.modelTurn && sc.modelTurn.parts) {
+          for (const p of sc.modelTurn.parts) {
+            if (p.inlineData && p.inlineData.data) this.pending.chunks.push(p.inlineData.data);
+          }
+        }
+        if (sc.turnComplete) this.pending.finish();
+      };
+      ws.onclose = (ev) => {
+        if (this.ws === ws) this.ws = null;
+        const reason = ev.reason || `closed (${ev.code})`;
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new XdubError(classify(0, reason) || 'errGeneric', reason));
+        }
+        if (this.pending && this.pending.ws === ws) this.pending.fail(new XdubError(classify(0, reason) || 'errGeneric', reason));
+      };
+    });
+  }
+
+  async ensure() {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.lines < 20) return;
+    this.close();
+    const s = await getSettings();
+    if (!s.apiKey) throw new XdubError('errNoKey');
+    const m = await getModels(s.apiKey);
+    const langName = (XDUB_LANGS[s.targetLanguage] || XDUB_LANGS.tr).en;
+    let lastErr = null;
+    while (m.liveIdx < m.live.length) {
+      try {
+        this.ws = await this.connect(s.apiKey, m.live[m.liveIdx], langName);
+        this.lines = 0;
+        return;
+      } catch (e) {
+        lastErr = e;
+        if (e.code === 'errKey') throw e;
+        m.liveIdx++;
+      }
+    }
+    m.liveIdx = 0; // bir dahaki sefere baştan dene
+    throw lastErr || new XdubError('errNoModel');
+  }
+
+  speak(text) {
+    const job = this.queue.then(() => this._speak(text));
+    this.queue = job.catch(() => {});
+    return job;
+  }
+
+  async _speak(text) {
+    await this.ensure();
+    this.lines++;
+    const ws = this.ws;
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      const timer = setTimeout(() => {
+        this.pending = null;
+        this.close();
+        reject(new XdubError('errGeneric', 'voice timeout'));
+      }, 30000);
+      this.pending = {
+        ws,
+        chunks,
+        finish: () => { clearTimeout(timer); this.pending = null; resolve(joinBase64(chunks)); },
+        fail: (e) => { clearTimeout(timer); this.pending = null; reject(e); }
+      };
+      ws.send(JSON.stringify({
+        clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true }
+      }));
+    });
   }
 }
 
-async function sendToTab(tabId, msg) {
-  if (tabId == null) return;
-  try { await chrome.tabs.sendMessage(tabId, msg); } catch (_) {}
+const voices = new Map();
+
+async function tts(text, gender) {
+  const s = await getSettings();
+  const name = gender === 'female' ? s.femaleVoice : s.maleVoice;
+  let v = voices.get(gender);
+  if (!v || v.voice !== name) {
+    if (v) v.close();
+    v = new VoiceSession(name);
+    voices.set(gender, v);
+  }
+  return v.speak(text);
 }
 
-async function start({ tabId, streamId, settings }) {
-  await stop(false);
-  await ensureOffscreen();
-  await setState({ running: true, tabId, status: 'Bağlanıyor…', error: null });
+function closeVoices() {
+  for (const v of voices.values()) v.close();
+  voices.clear();
+}
+
+// ---------- sekmeye bağlanma ----------
+async function ensureContent(tabId) {
+  try {
+    const r = await chrome.tabs.sendMessage(tabId, { type: 'xdub-ping' });
+    if (r && r.ok) return true;
+  } catch (_) {}
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['inject.js'], world: 'MAIN' });
+    await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['common.js', 'content.js'] });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function start(tabId) {
+  const prev = await getState();
+  if (prev.running && prev.tabId != null && prev.tabId !== tabId) await stop();
+  const s = await getSettings();
+  const lang = xdubUiLang(s);
+  if (!(await ensureContent(tabId))) {
+    await setState({ running: false, error: xdubT('errNoTab', lang) });
+    return;
+  }
+  await setState({ running: true, tabId, status: xdubT('stLoadingCaptions', lang), error: null });
   chrome.action.setBadgeBackgroundColor({ color: '#2fbb4f' });
   chrome.action.setBadgeText({ text: 'ON', tabId });
-  await sendToTab(tabId, { type: 'xdub-style', settings });
-  chrome.runtime.sendMessage({ target: 'offscreen', type: 'start', streamId, settings });
+  models = null; // anahtar değişmiş olabilir
+  try { await chrome.tabs.sendMessage(tabId, { type: 'xdub-start' }); } catch (_) {
+    await setState({ running: false, error: xdubT('errNoTab', lang) });
+  }
 }
 
-async function stop(clearState = true) {
-  const state = await getState();
-  if (await hasOffscreen()) {
-    try { await chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' }); } catch (_) {}
-    await closeOffscreen();
+async function stop() {
+  const st = await getState();
+  if (st.tabId != null) {
+    try { await chrome.tabs.sendMessage(st.tabId, { type: 'xdub-stop' }); } catch (_) {}
+    chrome.action.setBadgeText({ text: '', tabId: st.tabId });
   }
-  if (state.tabId != null) {
-    chrome.action.setBadgeText({ text: '', tabId: state.tabId });
-    await sendToTab(state.tabId, { type: 'xdub-clear' });
-  }
-  if (clearState) await setState({ running: false, status: 'Durdu', tabId: null });
+  closeVoices();
+  const s = await getSettings();
+  await setState({ running: false, tabId: null, status: xdubT('stStopped', xdubUiLang(s)) });
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg.target !== 'background') return;
+  if (!msg || msg.target !== 'background') return;
   (async () => {
-    switch (msg.type) {
-      case 'start':
-        await start(msg);
-        sendResponse({ ok: true });
-        break;
-      case 'stop':
-        await stop();
-        sendResponse({ ok: true });
-        break;
-      case 'status': {
-        const patch = { status: msg.status };
-        if (msg.error !== undefined) patch.error = msg.error;
-        await setState(patch);
-        break;
+    try {
+      switch (msg.type) {
+        case 'start': await start(msg.tabId); sendResponse({ ok: true }); break;
+        case 'stop': await stop(); sendResponse({ ok: true }); break;
+        case 'status': {
+          const patch = { status: msg.status };
+          if ('error' in msg) patch.error = msg.error;
+          await setState(patch);
+          sendResponse({ ok: true });
+          break;
+        }
+        case 'stopped': {
+          const st = await getState();
+          if (st.tabId != null) chrome.action.setBadgeText({ text: '', tabId: st.tabId });
+          closeVoices();
+          await setState({ running: false, tabId: null, status: msg.status, error: msg.error || null });
+          sendResponse({ ok: true });
+          break;
+        }
+        case 'translate': sendResponse({ result: await translate(msg.lines, msg.context || []) }); break;
+        case 'tts': sendResponse({ pcm: await tts(msg.text, msg.gender) }); break;
+        default: sendResponse({});
       }
-      case 'subtitle': {
-        const state = await getState();
-        await sendToTab(state.tabId, { type: 'xdub-subtitle', text: msg.text, final: msg.final });
-        break;
-      }
-      case 'ended':
-        await stop();
-        if (msg.error) await setState({ error: msg.error, status: 'Durdu' });
-        break;
-      case 'style': {
-        const state = await getState();
-        await sendToTab(state.tabId, { type: 'xdub-style', settings: msg.settings });
-        break;
-      }
+    } catch (e) {
+      sendResponse({ error: e.code || 'errGeneric', detail: String(e.message || e) });
     }
   })();
   return true;
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const state = await getState();
-  if (state.running && state.tabId === tabId) await stop();
+  const st = await getState();
+  if (st.running && st.tabId === tabId) await stop();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync' && changes.settings) {
+    const o = changes.settings.oldValue || {}, n = changes.settings.newValue || {};
+    if (o.apiKey !== n.apiKey) { models = null; closeVoices(); }
+    if (o.targetLanguage !== n.targetLanguage) closeVoices();
+  }
 });

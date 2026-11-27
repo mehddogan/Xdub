@@ -1,21 +1,31 @@
 // Xdub – açılır pencere
 // Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
 
-const DEFAULTS = {
-  apiKey: '',
-  targetLanguage: 'tr',
-  duckVolume: 15,
-  originalVolume: 100,
-  dubVolume: 100,
-  subtitles: true,
-  subtitleColor: '#FFD400',
-  subtitleSize: 28,
-  echo: false
-};
-
 const $ = (id) => document.getElementById(id);
-const fields = Object.keys(DEFAULTS);
-let settings = { ...DEFAULTS };
+const fields = Object.keys(XDUB_DEFAULTS);
+let settings = { ...XDUB_DEFAULTS };
+let lang = 'tr';
+const T = (k, ...a) => xdubT(k, lang, ...a);
+
+function fillSelect(el, items, selected) {
+  el.innerHTML = '';
+  for (const [value, label] of items) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    el.appendChild(o);
+  }
+  el.value = selected;
+}
+
+function translateUi() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = T(el.dataset.i18n); });
+  fillSelect($('targetLanguage'),
+    Object.entries(XDUB_LANGS).map(([code, n]) => [code, n[lang]]), settings.targetLanguage);
+  fillSelect($('maleVoice'), XDUB_VOICES.male.map((v) => [v, v]), settings.maleVoice);
+  fillSelect($('femaleVoice'), XDUB_VOICES.female.map((v) => [v, v]), settings.femaleVoice);
+}
 
 function render() {
   for (const k of fields) {
@@ -25,15 +35,18 @@ function render() {
     else el.value = settings[k];
   }
   $('duckVolumeVal').textContent = `%${settings.duckVolume}`;
-  $('originalVolumeVal').textContent = `%${settings.originalVolume}`;
   $('dubVolumeVal').textContent = `%${settings.dubVolume}`;
   $('subtitleSizeVal').textContent = `${settings.subtitleSize} px`;
+  const auto = settings.voiceMode === 'auto';
+  $('maleVoice').disabled = !(auto || settings.voiceMode === 'male');
+  $('femaleVoice').disabled = !(auto || settings.voiceMode === 'female');
 }
 
-async function save() {
-  await chrome.storage.local.set({ settings });
-  chrome.runtime.sendMessage({ target: 'offscreen', type: 'settings', settings }).catch(() => {});
-  chrome.runtime.sendMessage({ target: 'background', type: 'style', settings }).catch(() => {});
+// Chrome senkron depolamasının yazma sınırına takılmamak için kısa gecikmeyle kaydet
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => chrome.storage.sync.set({ settings }).catch(() => {}), 350);
 }
 
 function readField(k) {
@@ -46,26 +59,37 @@ function readField(k) {
 for (const k of fields) {
   const el = $(k);
   if (!el) continue;
-  el.addEventListener('input', () => {
+  el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
     settings[k] = readField(k);
+    if (k === 'uiLang') {
+      lang = xdubUiLang(settings);
+      translateUi();
+      refreshState();
+    }
     render();
     save();
   });
 }
 
 $('reset').addEventListener('click', () => {
-  settings = { ...DEFAULTS, apiKey: settings.apiKey };
+  settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, uiLang: settings.uiLang };
+  translateUi();
   render();
   save();
+});
+
+$('guideLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  chrome.tabs.create({ url: chrome.runtime.getURL(`guide.html?lang=${lang}`) });
 });
 
 function showState(state) {
   const running = !!state.running;
   const st = $('status');
-  st.textContent = state.status || (running ? 'Dublaj açık' : 'Hazır');
+  st.textContent = state.status || (running ? '…' : T('ready'));
   st.classList.toggle('on', running);
   const btn = $('toggle');
-  btn.textContent = running ? 'Dublajı durdur' : 'Dublajı başlat';
+  btn.textContent = running ? T('stop') : T('start');
   btn.classList.toggle('stop', running);
   btn.disabled = false;
   const err = $('error');
@@ -91,39 +115,29 @@ $('toggle').addEventListener('click', async () => {
     await chrome.runtime.sendMessage({ target: 'background', type: 'stop' });
     return;
   }
-
   if (!settings.apiKey) {
-    showState({ error: 'Önce Gemini API anahtarını gir.' });
+    showState({ error: T('errNoKey') });
     $('apiKey').focus();
     return;
   }
-
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !tab.id || /^(chrome|edge|about|chrome-extension):/.test(tab.url || '')) {
-    showState({ error: 'Bu sayfada dublaj yapılamaz. Video oynayan bir sekmede dene.' });
+  if (!tab || !/^https:\/\/(www|m)\.youtube\.com\/(watch|shorts|live)/.test(tab.url || '')) {
+    showState({ error: T('errNotYoutube') });
     return;
   }
-
-  // YouTube dışındaki sitelerde altyazı katmanını yükle
-  try {
-    await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content.css'] });
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-  } catch (_) { /* altyazısız devam */ }
-
-  let streamId;
-  try {
-    streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
-  } catch (e) {
-    showState({ error: 'Sekme sesi alınamadı: ' + e.message });
-    return;
-  }
-
-  await chrome.runtime.sendMessage({ target: 'background', type: 'start', tabId: tab.id, streamId, settings });
+  await chrome.runtime.sendMessage({ target: 'background', type: 'start', tabId: tab.id });
 });
 
 (async () => {
-  const stored = await chrome.storage.local.get('settings');
-  settings = { ...DEFAULTS, ...(stored.settings || {}) };
+  const stored = await chrome.storage.sync.get('settings');
+  settings = { ...XDUB_DEFAULTS, ...(stored.settings || {}) };
+  // eski sürümden kalan anahtarı taşı
+  if (!settings.apiKey) {
+    const old = await chrome.storage.local.get('settings');
+    if (old.settings && old.settings.apiKey) { settings.apiKey = old.settings.apiKey; save(); }
+  }
+  lang = xdubUiLang(settings);
+  translateUi();
   render();
   refreshState();
 })();

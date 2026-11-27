@@ -1,0 +1,71 @@
+XDUB – AI DUBBING FOR YOUTUBE
+Developed by Mehti Doğan · https://github.com/mehddogan/Xdub
+==========================================================
+
+Xdub dubs foreign-language YouTube videos into Turkish or one of 13 other
+languages. Women get a female voice, men a male voice, and translated
+subtitles appear in yellow over the video.
+
+
+1) INSTALL THE EXTENSION
+------------------------
+1. Right-click the downloaded zip file and choose "Extract All".
+   (On a Mac, just double-click the zip.)
+   Important: do not install from inside the zip; extract it first.
+
+2. Move the extracted Xdub folder to a permanent place, e.g. Documents.
+   Chrome runs the extension from this folder. If you delete or move the
+   folder, the extension stops working.
+
+3. Type this into Chrome's address bar and press Enter:
+   chrome://extensions
+
+4. Turn on "Developer mode" in the top-right corner.
+
+5. Click "Load unpacked" and select the Xdub folder
+   (the one that contains manifest.json).
+
+6. Click the puzzle icon next to the address bar and pin Xdub so its icon
+   stays in the toolbar.
+
+
+2) GET A FREE GEMINI API KEY
+----------------------------
+1. Open https://aistudio.google.com/apikey and sign in with Google.
+2. On your first visit, accept the terms of service.
+3. Click "Create API key".
+4. Copy the new key (it starts with AIza).
+5. Click the Xdub icon and paste the key into the "Gemini API key" field.
+
+The key is free and needs no credit card. When Google's daily limit is
+reached, dubbing stops; you are never charged. There is also an illustrated
+guide inside the extension: the "How to get a free key?" link in the popup.
+
+
+3) USE IT
+---------
+1. Open a foreign-language video on YouTube.
+2. Click the Xdub icon and press "Start dubbing".
+3. The translation is prepared in a few seconds and the dub starts.
+   If you move on to another video, dubbing continues automatically.
+   The interface switches between English and Turkish automatically;
+   you can also choose it in the popup.
+
+
+4) USING IT ON ANOTHER COMPUTER
+-------------------------------
+Repeat the installation there. If Chrome is signed in to the same Google
+account with Sync on, your settings and key should follow you. If not,
+just paste the key once more.
+
+
+5) TROUBLESHOOTING
+------------------
+- "This video has no captions": Xdub works from the video's captions.
+  Videos without even YouTube's automatic captions cannot be dubbed.
+- "Invalid API key": make sure you copied the whole key.
+- "Free quota reached": the daily free limit is used up; try tomorrow.
+- The extension disappeared: you probably deleted or moved the Xdub
+  folder. Put it back and reload it on chrome://extensions.
+
+Issues and ideas: https://github.com/mehddogan/Xdub/issues

@@ -1,0 +1,56 @@
+# Xdub – YouTube için Yapay Zekâ Dublajı
+
+**Geliştiren: [Mehti Doğan](https://github.com/mehddogan)** · [English](README.md)
+
+Xdub, YouTube'daki yabancı dildeki videoları **Türkçe** ya da 13 başka dilde seslendiren ücretsiz bir Chrome eklentisidir. Kadın konuşmacıya kadın, erkek konuşmacıya erkek sesi verir, çeviriyi de videonun üstünde sarı altyazı olarak gösterir.
+
+Senin ücretsiz Google Gemini API anahtarınla çalışır. Hesap, sunucu ya da abonelik yok: Tarayıcın doğrudan Google'la konuşur.
+
+## Özellikler
+
+- Videonun tamamı Gemini ile bağlamı gözetilerek çevrilir, anlık kelime kelime tahmin yapılmaz
+- İki sabit ve doğal Gemini sesi (bir kadın, bir erkek); hangisinin konuşacağını konuşanın ses perdesi belirler
+- Dublaj konuşurken videonun sesi kısılır, aralarda geri açılır
+- Tam ekranda da çalışan sarı altyazı
+- Dublaj dilleri: Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, Rusça, Arapça, Farsça, Japonca, Korece, Çince, Hintçe
+- Türkçe ve İngilizce arayüz
+- Sonraki videoya geçince dublaj kendiliğinden sürer
+
+## Kurulum
+
+1. İndir: **Code → Download ZIP**, sonra zip'e sağ tıklayıp **Tümünü ayıkla** de.
+2. Çıkan klasörü kalıcı bir yere taşı (Chrome eklentiyi bu klasörden çalıştırır).
+3. `chrome://extensions` adresini aç, **Geliştirici modu**nu aç.
+4. **Paketlenmemiş öğe yükle**'ye bas ve içinde `manifest.json` olan klasörü seç.
+5. Yapboz simgesinden Xdub'ı sabitle.
+
+Adım adım anlatım [`KURULUM.txt`](KURULUM.txt) dosyasında da var.
+
+## Ücretsiz Gemini API anahtarı
+
+1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresini aç, Google hesabınla gir.
+2. **Create API key**'e bas ve anahtarı kopyala (`AIza` ile başlar).
+3. Xdub penceresine yapıştır.
+
+Kredi kartı gerekmez. Ücretsiz anahtarın Google tarafından konan sınırları vardır; sınır dolunca dublaj durur, para çekilmez.
+
+## Nasıl çalışır
+
+```
+YouTube altyazısı ─▶ cümleler ─▶ Gemini metin modeli (bağlamlı çeviri)
+                                          │
+                     Gemini Live sesleri ◀┘  (sabit kadın + erkek ses)
+                              │
+  konuşanın perdesi sesi seçer ─▶ videoyla eş zamanlı çalınır, video sesi kısılır
+```
+
+## Sınırlar
+
+- Altyazısı olan YouTube videolarında çalışır (YouTube'un otomatik altyazısı yeterlidir).
+- Videonun ilk saniyelerinde kısa bir hazırlık süresi olur.
+- Kadın/erkek ayrımı ses perdesine göre yapıldığı için müzikli sahnelerde ya da çok kalın/ince seslerde yanılabilir. Ayarlardan tek bir sese sabitleyebilirsin.
+- Gemini modelleri Google'ın ücretsiz kullanım sınırlarına bağlıdır ve değişebilir.
+
+## Lisans
+
+MIT © 2026 Mehti Doğan

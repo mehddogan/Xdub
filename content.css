@@ -15,6 +15,9 @@
   z-index: 2147483647;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.2s ease;
 }
 #xdub-subtitle.xdub-visible { opacity: 1; }
+
+/* Dublaj açıkken YouTube'un kendi altyazısını gizle */
+html.xdub-on .ytp-caption-window-container { display: none !important; }

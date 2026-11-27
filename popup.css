@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 body {
-  width: 330px;
+  width: 340px;
   margin: 0;
   padding: 14px;
   background: var(--bg);
@@ -31,7 +31,7 @@ h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
 }
 label { display: block; margin: 10px 0 4px; color: var(--muted); }
 .card > label:first-child { margin-top: 0; }
-label span { color: var(--text); float: right; }
+label b { color: var(--text); float: right; font-weight: 600; }
 input[type="password"], select {
   width: 100%;
   padding: 7px 9px;
@@ -41,12 +41,14 @@ input[type="password"], select {
   color: var(--text);
   font: inherit;
 }
+select.small { width: auto; padding: 4px 6px; }
 input[type="range"] { width: 100%; accent-color: var(--blue); }
-input[type="checkbox"] { accent-color: var(--green); margin-right: 6px; }
+input[type="checkbox"] { accent-color: var(--green); margin: 0 6px 0 0; }
 input[type="color"] { width: 42px; height: 26px; border: none; background: none; padding: 0; cursor: pointer; }
-.row { display: flex; align-items: center; color: var(--text); }
-.row.two { justify-content: space-between; margin-top: 8px; }
-.row.two label { margin: 0; }
+.check { display: flex; align-items: center; color: var(--text); margin-top: 0; }
+.row { display: flex; gap: 8px; }
+.row.between { justify-content: space-between; align-items: center; margin-top: 10px; color: var(--muted); }
+.half { flex: 1; min-width: 0; }
 .hint { display: inline-block; margin-top: 5px; color: var(--blue); font-size: 12px; text-decoration: none; }
 .hint:hover { text-decoration: underline; }
 button.primary {

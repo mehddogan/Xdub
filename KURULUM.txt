@@ -1,0 +1,69 @@
+XDUB – YOUTUBE İÇİN YAPAY ZEKÂ DUBLAJI
+Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
+==========================================================
+
+Xdub, YouTube'daki yabancı dildeki videoları Türkçe (ya da 13 dilden biriyle)
+seslendirir. Kadın konuşmacıya kadın, erkek konuşmacıya erkek sesi verir ve
+videonun üstünde sarı altyazı gösterir.
+
+
+1) EKLENTİYİ KURMA
+------------------
+1. İndirdiğin zip dosyasına sağ tıkla, "Tümünü ayıkla" de.
+   (Mac'te zip'e çift tıklaman yeterli.)
+   Önemli: Zip'in içine çift tıklayıp oradan kurma; önce mutlaka ayıkla.
+
+2. Çıkan Xdub klasörünü kalıcı bir yere taşı, örneğin Belgeler klasörüne.
+   Chrome eklentiyi bu klasörden çalıştırır. Klasörü silersen ya da yerini
+   değiştirirsen eklenti de çalışmaz.
+
+3. Chrome'un adres çubuğuna şunu yaz ve Enter'a bas:
+   chrome://extensions
+
+4. Sağ üstteki "Geliştirici modu" düğmesini aç.
+
+5. "Paketlenmemiş öğe yükle" düğmesine bas ve Xdub klasörünü seç
+   (içinde manifest.json dosyası olan klasör).
+
+6. Adres çubuğunun sağındaki yapboz simgesine tıkla ve Xdub'ın yanındaki
+   raptiyeye bas. Xdub simgesi araç çubuğunda görünür.
+
+
+2) ÜCRETSİZ GEMINI API ANAHTARI ALMA
+------------------------------------
+1. https://aistudio.google.com/apikey adresini aç, Google hesabınla gir.
+2. İlk girişse kullanım koşullarını onayla.
+3. "Create API key" düğmesine bas.
+4. Oluşan anahtarı kopyala (AIza ile başlar).
+5. Xdub simgesine tıkla ve anahtarı "Gemini API anahtarı" alanına yapıştır.
+
+Anahtar ücretsizdir, kredi kartı istemez. Google'ın koyduğu günlük sınır
+dolarsa dublaj durur, para çekilmez. Eklentinin içinde de resimli bir rehber
+var: Xdub penceresindeki "Ücretsiz anahtar nasıl alınır?" bağlantısı.
+
+
+3) KULLANMA
+-----------
+1. YouTube'da yabancı dilde bir video aç.
+2. Xdub simgesine tıkla, "Dublajı başlat" de.
+3. Birkaç saniye içinde çeviri hazırlanır ve dublaj başlar.
+   Başka videoya geçersen dublaj yeni videoda kendiliğinden sürer.
+
+
+4) BAŞKA BİLGİSAYARDA KULLANMA
+------------------------------
+Aynı kurulumu diğer bilgisayarda da yap. Chrome'da aynı Google hesabıyla
+oturum açıksan ve senkronizasyon açıksa ayarların ve anahtarın oraya da
+taşınır. Taşınmazsa anahtarı bir kez daha yapıştırman yeterli.
+
+
+5) SORUNLAR
+-----------
+- "Bu videoda altyazı yok": Xdub videonun altyazısını kullanır. YouTube'un
+  otomatik altyazısı bile olmayan videolar dublajlanamaz.
+- "API anahtarı geçersiz": Anahtarı eksiksiz kopyaladığından emin ol.
+- "Kota doldu": Ücretsiz günlük sınır dolmuştur, ertesi gün tekrar dene.
+- Eklenti kayboldu: Xdub klasörünü silmiş ya da taşımış olabilirsin.
+  Klasörü yerine koyup chrome://extensions sayfasında yeniden yükle.
+
+Sorun ve öneriler: https://github.com/mehddogan/Xdub/issues
