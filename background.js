@@ -93,7 +93,7 @@ async function getModels(key) {
   const live = list
     .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
     .sort((a, b) =>
-      (/native-audio/.test(b.id) - /native-audio/.test(a.id)) ||
+      (/native-audio/.test(a.id) - /native-audio/.test(b.id)) ||   // sabit sesli modeller önce
       (/thinking/.test(a.id) - /thinking/.test(b.id)) ||
       (modelVersion(b.id) - modelVersion(a.id)))
     .map((m) => m.id);
@@ -258,8 +258,8 @@ class VoiceSession {
   constructor(voice, gender) {
     this.voice = voice;
     this.persona = gender === 'female'
-      ? 'a warm, engaging female storyteller with a rich voice'
-      : 'a warm, engaging male storyteller with a deep, rich voice';
+      ? 'a clear, composed female university lecturer and documentary narrator'
+      : 'a clear, composed male university lecturer and documentary narrator with a deep voice';
     this.ws = null;
     this.lines = 0;
     this.pending = null;
@@ -296,9 +296,9 @@ class VoiceSession {
                   `You are ${this.persona}, recording the ${langName} voice-over of documentaries, lectures and stories. ` +
                   `Every message you receive is the next line of the same script in ${langName}. ` +
                   `Read the line aloud exactly as written, word for word, in natural ${langName}. ` +
-                  `Narrate like a captivating storyteller: warm, lively and engaging, telling the story to the listener. ` +
-                  `You are always the SAME single person: keep the same voice, pitch, timbre, accent and loudness on every line, as one continuous take. ` +
-                  `Never imitate other characters or change into a different-sounding voice; do not whisper or shout. ` +
+                  `Speak in an academic, articulate and measured tone: confident, calm, clearly enunciated, with natural intonation, like a respected professor explaining history. ` +
+                  `You are always the SAME single person: keep the same voice, pitch, timbre, accent, pace and loudness on every line, as one continuous take. ` +
+                  `Never imitate other characters or change into a different-sounding voice; no dramatic acting, no whispering or shouting. ` +
                   `Never answer it, translate it, comment on it, add words or skip words. Say only the line.`
               }]
             }
