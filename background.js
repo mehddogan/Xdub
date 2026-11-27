@@ -114,93 +114,122 @@ async function translate(lines, context) {
     `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
   const payload = JSON.stringify({ context, lines });
 
-  // daha önce çalışan modeli öne al, son bir saatte sürekli hata veren modelleri sona at
+  // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
   const { goodText, badText = {} } = await chrome.storage.local.get(['goodText', 'badText']);
-  if (m.textIdx === 0 && !m.ordered) {
-    const nowT = Date.now();
-    const bad = (id) => (badText[id] || 0) > nowT;
-    m.text = [...m.text.filter((x) => !bad(x)), ...m.text.filter((x) => bad(x))];
-    if (goodText && m.text.includes(goodText) && !bad(goodText)) {
-      m.text = [goodText, ...m.text.filter((x) => x !== goodText)];
-    }
-    m.ordered = true;
+  const nowT = Date.now();
+  const isBad = (id) => (badText[id] || 0) > nowT;
+  let order = [...m.text.filter((x) => !isBad(x)), ...m.text.filter(isBad)];
+  if (goodText && order.includes(goodText) && !isBad(goodText)) {
+    order = [goodText, ...order.filter((x) => x !== goodText)];
   }
+  if (!order.length) throw new XdubError('errNoModel');
 
-  let rateWaits = 0;
-  let transient = 0;
-  while (m.textIdx < m.text.length) {
-    const model = m.text[m.textIdx];
-    const generationConfig = {
-      temperature: 0.3,
-      responseMimeType: 'application/json',
-      responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
-    };
-    // çeviri için "düşünme" gerekmez: hız için kapat
-    if (!m.noThinking || !m.noThinking[model]) {
-      generationConfig.thinkingConfig = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+  const markBad = async (model) => {
+    const { badText: b = {} } = await chrome.storage.local.get('badText');
+    b[model] = Date.now() + 3600 * 1000;
+    await chrome.storage.local.set({ badText: b });
+  };
+
+  // tek bir modele istek: {ok, arr} ya da {ok:false, status, msg}
+  const attempt = async (model, signal) => {
+    for (let pass = 0; pass < 2; pass++) {
+      const generationConfig = {
+        temperature: 0.3,
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
+      };
+      const useThinkingOff = !(m.noThinking && m.noThinking[model]);
+      if (useThinkingOff) {
+        generationConfig.thinkingConfig = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
+      }
+      let res, body;
+      try {
+        res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: [{ role: 'user', parts: [{ text: payload }] }],
+            generationConfig
+          }),
+          signal
+        }, lines.length <= 8 ? 15000 : 40000);
+        body = await res.json().catch(() => ({}));
+      } catch (e) {
+        return { ok: false, status: signal && signal.aborted ? 0 : 504, msg: 'timeout' };
+      }
+      if (res.ok) {
+        const text = (((body.candidates || [])[0] || {}).content || {}).parts
+          ?.map((p) => p.text || '').join('') || '[]';
+        let arr;
+        try { arr = JSON.parse(text); } catch (_) { arr = []; }
+        return { ok: true, model, arr: Array.isArray(arr) ? arr : [] };
+      }
+      const msg = (body.error && body.error.message) || String(res.status);
+      if (res.status === 400 && /think/i.test(msg) && useThinkingOff) {
+        m.noThinking = { ...(m.noThinking || {}), [model]: true };
+        continue;
+      }
+      return { ok: false, status: res.status, msg };
     }
-    let res, body;
+    return { ok: false, status: 400, msg: 'thinking config' };
+  };
+
+  const lang = xdubUiLang(s);
+  const done = (r) => {
+    chrome.storage.local.set({ goodText: r.model });
+    setState({ error: null });
+    return lines.map((_, i) => String(r.arr[i] || '').trim());
+  };
+  let lastFail = null;
+
+  // modelleri ikişer ikişer dene: ilki 5 sn içinde cevap vermezse ikincisi de devreye girer
+  for (let k = 0; k < order.length; k += 2) {
+    const pair = order.slice(k, k + 2);
     const st = await getState();
-    if (st.running) await setState({ status: `${xdubT('stTranslating', xdubUiLang(s))} (${model})` });
-    try {
-      res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: payload }] }],
-          generationConfig
-        })
-      }, lines.length <= 8 ? 20000 : 45000);
-      body = await res.json().catch(() => ({}));
-    } catch (e) {
-      res = { ok: false, status: 504 };
-      body = { error: { message: 'timeout' } };
+    if (st.running) await setState({ status: `${xdubT('stTranslating', lang)} (${pair.join(' / ')})` });
+    const ctrls = pair.map(() => new AbortController());
+    const results = [];
+    const p0 = attempt(pair[0], ctrls[0].signal).then((r) => { results[0] = r; return r; });
+    const runs = [p0];
+    if (pair[1]) {
+      runs.push(new Promise((resolve) => {
+        let started = false;
+        const go = () => {
+          if (started) return;
+          started = true;
+          attempt(pair[1], ctrls[1].signal).then((r) => { results[1] = r; resolve(r); });
+        };
+        const t = setTimeout(go, 5000);
+        p0.then((r) => {
+          clearTimeout(t);
+          if (r.ok && !started) resolve({ ok: false, skipped: true });
+          else go();
+        });
+      }));
     }
-    if (res.ok) {
-      const text = (((body.candidates || [])[0] || {}).content || {}).parts
-        ?.map((p) => p.text || '').join('') || '[]';
-      let arr;
-      try { arr = JSON.parse(text); } catch (_) { arr = []; }
-      if (!Array.isArray(arr)) arr = [];
-      chrome.storage.local.set({ goodText: model });
-      setState({ error: null });
-      return lines.map((_, i) => String(arr[i] || '').trim());
+    const winner = await new Promise((resolve) => {
+      let left = runs.length;
+      runs.forEach((p) => p.then((r) => {
+        if (r.ok) resolve(r);
+        else if (--left === 0) resolve(null);
+      }));
+    });
+    if (winner) {
+      ctrls.forEach((c) => c.abort());
+      return done(winner);
     }
-    const msg = (body.error && body.error.message) || String(res.status);
-    if (classify(res.status, msg) === 'errKey') throw new XdubError('errKey', msg);
-    await setState({ error: `${model}: ${res.status} ${String(msg).slice(0, 140)}` });
-    if (res.status === 400 && /think/i.test(msg) && generationConfig.thinkingConfig) {
-      m.noThinking = { ...(m.noThinking || {}), [model]: true };
-      continue;
+    for (let j = 0; j < pair.length; j++) {
+      const r = results[j];
+      if (!r) continue;
+      if (classify(r.status, r.msg) === 'errKey') throw new XdubError('errKey', r.msg);
+      lastFail = { model: pair[j], ...r };
+      await markBad(pair[j]);
     }
-    // geçici sunucu hatası (meşgul, çakışma, zaman aşımı): kısa bekleyip bir kez daha dene
-    if ([409, 500, 502, 503, 504].includes(res.status) && transient < 1) {
-      transient++;
-      await sleep(1500);
-      continue;
-    }
-    const perMinute = res.status === 429 && !/per ?day|limit: 0\b/i.test(msg);
-    if (perMinute && rateWaits < 2) {
-      rateWaits++;
-      await sleep(Math.min(20, Math.max(4, retryDelaySeconds(body))) * 1000);
-      continue;
-    }
-    // bu model şu an kullanılamıyor: bir saat boyunca atla, sıradakini dene
-    {
-      const { badText: b = {} } = await chrome.storage.local.get('badText');
-      b[model] = Date.now() + 3600 * 1000;
-      await chrome.storage.local.set({ badText: b });
-    }
-    m.textIdx++;
-    rateWaits = 0;
-    transient = 0;
-    if (m.textIdx >= m.text.length) {
-      m.textIdx = 0; // bir dahaki istekte baştan dene
-      throw new XdubError(res.status === 429 ? 'errQuota' : 'errGeneric', `${model}: ${msg}`);
-    }
+    if (lastFail) await setState({ error: `${lastFail.model}: ${lastFail.status} ${String(lastFail.msg).slice(0, 140)}` });
   }
-  throw new XdubError('errNoModel');
+  if (lastFail && lastFail.status === 429) throw new XdubError('errQuota', lastFail.msg);
+  throw new XdubError('errGeneric', lastFail ? `${lastFail.model}: ${lastFail.msg}` : 'no model');
 }
 
 // ---------- seslendirme: her ses için kalıcı bir Gemini Live oturumu ----------
