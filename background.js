@@ -121,7 +121,7 @@ async function translate(lines, context) {
     `Return a JSON array of strings with exactly one ${langName} translation per input line, in the same order. ` +
     `Write natural, fluent, spoken ${langName}, the way a professional dubbing studio would. ` +
     `Auto-generated captions may lack punctuation and contain recognition errors: infer what the speaker meant. ` +
-    `Keep each line short enough to be spoken in about the given number of seconds. ` +
+    `Keep each line short enough to be spoken at a calm, unhurried pace within the given number of seconds; shorten wording if needed but keep the meaning. ` +
     `Keep names and terminology consistent. Never merge, split, skip or explain lines.`;
   const payload = JSON.stringify({ context, lines });
 
@@ -253,8 +253,11 @@ function joinBase64(chunks) {
 }
 
 class VoiceSession {
-  constructor(voice) {
+  constructor(voice, gender) {
     this.voice = voice;
+    this.persona = gender === 'female'
+      ? 'a calm, clear and warm female documentary narrator'
+      : 'a calm, deep and warm male documentary narrator';
     this.ws = null;
     this.lines = 0;
     this.pending = null;
@@ -266,7 +269,7 @@ class VoiceSession {
     this.ws = null;
   }
 
-  connect(key, model, langName, langCode) {
+  connect(key, model, langName, langCode, compress) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${WS_URL}?key=${encodeURIComponent(key)}`);
       let settled = false;
@@ -284,13 +287,14 @@ class VoiceSession {
                 langCode ? { languageCode: langCode } : {}
               )
             },
+            ...(compress ? { contextWindowCompression: { slidingWindow: {} } } : {}),
             systemInstruction: {
               parts: [{
                 text:
-                  `You are a professional ${langName} dubbing voice actor. ` +
-                  `Every message you receive is one line of a film script in ${langName}. ` +
+                  `You are ${this.persona}, recording the ${langName} voice-over of documentaries, lectures and stories. ` +
+                  `Every message you receive is the next line of the same script in ${langName}. ` +
                   `Read the line aloud exactly as written, word for word, in natural ${langName}. ` +
-                  `Use the very same calm, neutral narrator voice for every line: same pitch, same tone, same pace and same loudness. ` +
+                  `Keep exactly the same voice for the whole recording, as if it were one continuous take: same pitch, same timbre, same calm pace and same loudness on every line. ` +
                   `Do not act, do not change emotion, do not whisper or shout. ` +
                   `Never answer it, translate it, comment on it, add words or skip words. Say only the line.`
               }]
@@ -330,7 +334,7 @@ class VoiceSession {
   }
 
   async ensure() {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.lines < 40) return;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) return;
     this.close();
     const s = await getSettings();
     if (!s.apiKey) throw new XdubError('errNoKey');
@@ -341,13 +345,19 @@ class VoiceSession {
       try {
         const model = m.live[m.liveIdx];
         const code = XDUB_BCP47[s.targetLanguage] || s.targetLanguage;
-        try {
-          // native-audio modelleri dil kodu kabul etmez; diğerlerinde dili sabitle
-          this.ws = await this.connect(s.apiKey, model, langName, /native-audio/.test(model) ? null : code);
-        } catch (e) {
-          if (e.code === 'errKey') throw e;
-          this.ws = await this.connect(s.apiKey, model, langName, null);
+        // native-audio modelleri dil kodu kabul etmez; diğerlerinde dili sabitle.
+        // Kayan bağlam penceresi oturumun kesilmeden sürmesini sağlar; desteklenmezse onsuz dene.
+        const tries = [
+          [/native-audio/.test(model) ? null : code, true],
+          [null, true],
+          [null, false]
+        ];
+        let ok = false, err = null;
+        for (const [lc, comp] of tries) {
+          try { this.ws = await this.connect(s.apiKey, model, langName, lc, comp); ok = true; break; }
+          catch (e) { if (e.code === 'errKey') throw e; err = e; }
         }
+        if (!ok) throw err;
         this.lines = 0;
         return;
       } catch (e) {
@@ -393,7 +403,6 @@ class VoiceSession {
   }
 }
 
-// her ses için iki paralel oturum: ileri/geri sarınca yeni konum beklemeden seslendirilir
 const voices = new Map();   // gender -> [VoiceSession, VoiceSession]
 let flushEpoch = 0;
 
@@ -401,7 +410,8 @@ function pool(gender) {
   const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
   let p = voices.get(gender);
   if (!p) {
-    p = [new VoiceSession(name), new VoiceSession(name)];
+    // her ses için tek ve kesintisiz oturum: ses karakteri baştan sona aynı kalır
+    p = [new VoiceSession(name, gender)];
     p.forEach((v) => { v.waiting = 0; });
     voices.set(gender, p);
   }

@@ -478,13 +478,20 @@
     el.volume = settings.dubVolume / 100;
     el.preservesPitch = true;
     const avail = Math.max(800, segs[i].next - nowMs() - 120);
-    const rate = Math.min(1.45, Math.max(1, (pick.dur * 1000) / avail));
+    const rate = Math.min(1.15, Math.max(1, (pick.dur * 1000) / avail));   // fazla hızlandırma sesi değiştirir
     el.playbackRate = rate * (video.playbackRate || 1);
     el.onended = () => { if (current && current.el === el) { current = null; scheduleRestore(); } };
     current = { i, el };
     el.play().catch(() => {});
     duck();
     return true;
+  }
+
+  function isSpeaking() {
+    return !!(current && current.el && !current.el.ended && !current.el.paused);
+  }
+  function lateLimit(seg, speaking) {
+    return Math.max(seg.start + 2500, seg.end - 400, speaking ? seg.end + 3000 : 0);
   }
 
   function tick() {
@@ -509,7 +516,7 @@
     // bekleyen başlangıç (cinsiyeti anlamak için kısa gecikme)
     if (pendingStart != null) {
       const seg = segs[pendingStart];
-      if (!seg || t < seg.start || t > Math.max(seg.start + 2500, seg.end - 400)) { pendingStart = null; }
+      if (!seg || t < seg.start || t > lateLimit(seg, isSpeaking())) { pendingStart = null; }
       else if (t - seg.start >= 320 || settings.voiceMode !== 'auto') {
         const i = pendingStart;
         pendingStart = null;
@@ -520,15 +527,14 @@
     }
 
     const k = indexAt(t);
+    const speaking = isSpeaking();
     for (let i = Math.max(0, k - 1); i <= k + 1 && i < segs.length; i++) {
       const seg = segs[i];
       if (played.has(i) || t < seg.start) continue;
-      if (t > Math.max(seg.start + 2500, seg.end - 400)) { played.add(i); continue; }
+      if (t > lateLimit(seg, speaking)) { played.add(i); continue; }
       if (audio[i] && (audio[i].male || audio[i].female)) {
-        if (current && current.i !== i && !current.el.ended) {
-          // önceki satır hâlâ konuşuyorsa kısa bir süre bekle
-          if (t - seg.start < 600) break;
-        }
+        // önceki cümle hâlâ okunuyorsa yarıda kesme, bitmesini bekle (çok geride kalmadıkça)
+        if (speaking && current.i !== i && t - seg.start < 3000) break;
         pendingStart = i;
         break;
       }
