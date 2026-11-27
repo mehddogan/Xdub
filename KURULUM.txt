@@ -35,7 +35,8 @@ videonun üstünde sarı altyazı gösterir.
 2. İlk girişse kullanım koşullarını onayla.
 3. "Create API key" düğmesine bas.
 4. Oluşan anahtarı kopyala (AIza ile başlar).
-5. Xdub simgesine tıkla ve anahtarı "Gemini API anahtarı" alanına yapıştır.
+5. Xdub simgesine tıkla, anahtarı "Gemini API anahtarı" alanına yapıştır ve
+   "Kaydet"e bas. Anahtar doğrulanınca "API anahtarı kaydedildi" yazar.
 
 Anahtar ücretsizdir, kredi kartı istemez. Google'ın koyduğu günlük sınır
 dolarsa dublaj durur, para çekilmez. Eklentinin içinde de resimli bir rehber
@@ -45,8 +46,10 @@ var: Xdub penceresindeki "Ücretsiz anahtar nasıl alınır?" bağlantısı.
 3) KULLANMA
 -----------
 1. YouTube'da yabancı dilde bir video aç.
-2. Xdub simgesine tıkla, "Dublajı başlat" de.
-3. Birkaç saniye içinde çeviri hazırlanır ve dublaj başlar.
+2. Xdub simgesine tıkla, "Dublajı başlat" de. Video duraklar ve pencerede
+   hazırlık çubuğu görünür.
+3. İlk bir dakika hazır olunca pencere "Hazır!" der. Pencereyi kapat,
+   videoyu oynat ve dinle. Gerisi sen izlerken hazırlanır.
    Başka videoya geçersen dublaj yeni videoda kendiliğinden sürer.
 
 

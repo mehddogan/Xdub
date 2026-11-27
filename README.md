@@ -9,7 +9,9 @@ It runs on your own free Google Gemini API key. There is no account, no server a
 ## Features
 
 - Context-aware translation of the whole video with Gemini, not word-by-word live guessing
-- Two consistent natural Gemini voices (one female, one male), chosen by the speaker's pitch
+- Two consistent natural Gemini voices, Kore (female) and Charon (male), chosen by the speaker's pitch
+- Prepares the first minute before you press play, with a progress bar in the popup
+- Tries every available Gemini model (and Gemma as a fallback) so a busy model never blocks the dub
 - The video's own audio is lowered while the dub speaks and comes back in pauses
 - Yellow subtitles that also work in full screen
 - Dub languages: Turkish, English, German, French, Spanish, Italian, Portuguese, Russian, Arabic, Persian, Japanese, Korean, Chinese, Hindi

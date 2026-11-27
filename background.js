@@ -72,13 +72,23 @@ async function getModels(key) {
     id: m.name.replace(/^models\//, ''),
     methods: m.supportedGenerationMethods || []
   }));
+  const isText = (m) => m.methods.includes('generateContent') &&
+    /^(gemini|gemma)/.test(m.id) &&
+    !/(tts|image|live|audio|embed|robotics|computer|vision|learnlm|aqa|nano|e2b|e4b|-1b|-2b)/.test(m.id);
+  const rank = (id) => {
+    const preview = /(preview|exp)/.test(id) ? 1 : 0;
+    if (/^gemini/.test(id) && /flash/.test(id) && !/lite/.test(id)) return 0 + preview * 2;
+    if (/^gemini/.test(id) && /flash-lite/.test(id)) return 1 + preview * 2;
+    if (/^gemma/.test(id)) return 5;
+    if (/^gemini/.test(id) && /pro/.test(id)) return 6 + preview;
+    return 8;
+  };
+  const gemmaSize = (id) => { const m = id.match(/(\d+)b/); return m ? parseInt(m[1], 10) : 0; };
   const text = list
-    .filter((m) => m.methods.includes('generateContent') && /gemini/.test(m.id) && /flash/.test(m.id) &&
-      !/(tts|image|live|audio|embed|robotics|computer|vision)/.test(m.id))
-    .sort((a, b) =>
-      (/(preview|exp)/.test(a.id) - /(preview|exp)/.test(b.id)) ||
-      (/lite/.test(a.id) - /lite/.test(b.id)) ||
-      (modelVersion(b.id) - modelVersion(a.id)))
+    .filter(isText)
+    .sort((a, b) => (rank(a.id) - rank(b.id)) ||
+      (modelVersion(b.id) - modelVersion(a.id)) ||
+      (gemmaSize(b.id) - gemmaSize(a.id)))
     .map((m) => m.id);
   const live = list
     .filter((m) => m.methods.includes('bidiGenerateContent') && !/(translate|transcribe)/.test(m.id))
@@ -133,25 +143,25 @@ async function translate(lines, context) {
   // tek bir modele istek: {ok, arr} ya da {ok:false, status, msg}
   const attempt = async (model, signal) => {
     for (let pass = 0; pass < 2; pass++) {
-      const generationConfig = {
-        temperature: 0.3,
-        responseMimeType: 'application/json',
-        responseSchema: { type: 'ARRAY', items: { type: 'STRING' } }
-      };
-      const useThinkingOff = !(m.noThinking && m.noThinking[model]);
+      const gemma = /^gemma/.test(model);
+      const generationConfig = { temperature: 0.3 };
+      if (!gemma) {
+        generationConfig.responseMimeType = 'application/json';
+        generationConfig.responseSchema = { type: 'ARRAY', items: { type: 'STRING' } };
+      }
+      const useThinkingOff = !gemma && !(m.noThinking && m.noThinking[model]);
       if (useThinkingOff) {
         generationConfig.thinkingConfig = /gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
       }
+      const reqBody = gemma
+        ? { contents: [{ role: 'user', parts: [{ text: `${system}\n\nOutput ONLY the JSON array, nothing else.\n\nINPUT:\n${payload}` }] }], generationConfig }
+        : { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: payload }] }], generationConfig };
       let res, body;
       try {
         res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: payload }] }],
-            generationConfig
-          }),
+          body: JSON.stringify(reqBody),
           signal
         }, lines.length <= 8 ? 15000 : 40000);
         body = await res.json().catch(() => ({}));
@@ -161,9 +171,13 @@ async function translate(lines, context) {
       if (res.ok) {
         const text = (((body.candidates || [])[0] || {}).content || {}).parts
           ?.map((p) => p.text || '').join('') || '[]';
-        let arr;
-        try { arr = JSON.parse(text); } catch (_) { arr = []; }
-        return { ok: true, model, arr: Array.isArray(arr) ? arr : [] };
+        let arr = null;
+        try { arr = JSON.parse(text); } catch (_) {
+          const a = text.indexOf('['), b = text.lastIndexOf(']');
+          if (a >= 0 && b > a) { try { arr = JSON.parse(text.slice(a, b + 1)); } catch (_) {} }
+        }
+        if (!Array.isArray(arr) || !arr.length) return { ok: false, status: 422, msg: 'bad JSON' };
+        return { ok: true, model, arr };
       }
       const msg = (body.error && body.error.message) || String(res.status);
       if (res.status === 400 && /think/i.test(msg) && useThinkingOff) {
@@ -186,8 +200,6 @@ async function translate(lines, context) {
   // modelleri ikişer ikişer dene: ilki 5 sn içinde cevap vermezse ikincisi de devreye girer
   for (let k = 0; k < order.length; k += 2) {
     const pair = order.slice(k, k + 2);
-    const st = await getState();
-    if (st.running) await setState({ status: `${xdubT('stTranslating', lang)} (${pair.join(' / ')})` });
     const ctrls = pair.map(() => new AbortController());
     const results = [];
     const p0 = attempt(pair[0], ctrls[0].signal).then((r) => { results[0] = r; return r; });
@@ -368,7 +380,7 @@ const voices = new Map();
 
 async function tts(text, gender) {
   const s = await getSettings();
-  const name = gender === 'female' ? s.femaleVoice : s.maleVoice;
+  const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
   let v = voices.get(gender);
   if (!v || v.voice !== name) {
     if (v) v.close();
@@ -408,7 +420,7 @@ async function start(tabId) {
     await setState({ running: false, error: xdubT('errNoTab', lang) });
     return;
   }
-  await setState({ running: true, tabId, status: xdubT('stLoadingCaptions', lang), error: null });
+  await setState({ running: true, tabId, status: xdubT('stLoadingCaptions', lang), error: null, phase: 'preparing', pct: 0 });
   chrome.action.setBadgeBackgroundColor({ color: '#2fbb4f' });
   chrome.action.setBadgeText({ text: 'ON', tabId });
   models = null; // anahtar değişmiş olabilir
@@ -425,7 +437,7 @@ async function stop() {
   }
   closeVoices();
   const s = await getSettings();
-  await setState({ running: false, tabId: null, status: xdubT('stStopped', xdubUiLang(s)) });
+  await setState({ running: false, tabId: null, status: xdubT('stStopped', xdubUiLang(s)), phase: null, pct: null });
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -436,7 +448,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case 'start': await start(msg.tabId); sendResponse({ ok: true }); break;
         case 'stop': await stop(); sendResponse({ ok: true }); break;
         case 'status': {
-          const patch = { status: msg.status };
+          const patch = { status: msg.status, phase: msg.phase || null, pct: msg.pct == null ? null : msg.pct };
           if ('error' in msg) patch.error = msg.error;
           await setState(patch);
           sendResponse({ ok: true });
@@ -446,8 +458,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const st = await getState();
           if (st.tabId != null) chrome.action.setBadgeText({ text: '', tabId: st.tabId });
           closeVoices();
-          await setState({ running: false, tabId: null, status: msg.status, error: msg.error || null });
+          await setState({ running: false, tabId: null, status: msg.status, error: msg.error || null, phase: null, pct: null });
           sendResponse({ ok: true });
+          break;
+        }
+        case 'checkKey': {
+          try {
+            const res = await fetchTimeout(`${API}/models?pageSize=5&key=${encodeURIComponent(msg.key)}`, {}, 15000);
+            sendResponse({ ok: res.ok, status: res.status });
+          } catch (e) {
+            sendResponse({ ok: false, status: 0 });
+          }
           break;
         }
         case 'translate':

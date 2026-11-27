@@ -35,7 +35,8 @@ subtitles appear in yellow over the video.
 2. On your first visit, accept the terms of service.
 3. Click "Create API key".
 4. Copy the new key (it starts with AIza).
-5. Click the Xdub icon and paste the key into the "Gemini API key" field.
+5. Click the Xdub icon, paste the key into the "Gemini API key" field and
+   click "Save". Once the key is verified it says "API key saved".
 
 The key is free and needs no credit card. When Google's daily limit is
 reached, dubbing stops; you are never charged. There is also an illustrated
@@ -45,8 +46,10 @@ guide inside the extension: the "How to get a free key?" link in the popup.
 3) USE IT
 ---------
 1. Open a foreign-language video on YouTube.
-2. Click the Xdub icon and press "Start dubbing".
-3. The translation is prepared in a few seconds and the dub starts.
+2. Click the Xdub icon and press "Start dubbing". The video pauses and a
+   progress bar appears in the popup.
+3. When the first minute is ready the popup says "Ready!". Close it, play
+   the video and listen. The rest is prepared while you watch.
    If you move on to another video, dubbing continues automatically.
    The interface switches between English and Turkish automatically;
    you can also choose it in the popup.

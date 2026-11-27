@@ -16,14 +16,26 @@
 
   <section class="card">
     <div id="status" class="status"></div>
+    <div id="progress" class="progress" hidden><div id="progressFill"></div></div>
+    <div id="hint" class="muted" hidden></div>
     <div id="error" class="error" hidden></div>
     <button id="toggle" class="primary"></button>
   </section>
 
   <section class="card">
-    <label for="apiKey" data-i18n="apiKey"></label>
-    <input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
-    <a class="hint" id="guideLink" href="#" data-i18n="getKey"></a>
+    <div id="keyEdit">
+      <label for="apiKey" data-i18n="apiKey"></label>
+      <div class="row">
+        <input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
+        <button id="saveKey" class="secondary" data-i18n="saveKey"></button>
+      </div>
+      <div id="keyMsg" class="error" hidden></div>
+      <a class="hint" id="guideLink" href="#" data-i18n="getKey"></a>
+    </div>
+    <div id="keySaved" class="saved" hidden>
+      <span>✓ <span data-i18n="keySaved"></span></span>
+      <button id="changeKey" class="link" data-i18n="changeKey"></button>
+    </div>
 
     <label for="targetLanguage" data-i18n="targetLanguage"></label>
     <select id="targetLanguage"></select>
@@ -34,17 +46,6 @@
       <option value="male" data-i18n="voiceMale"></option>
       <option value="female" data-i18n="voiceFemale"></option>
     </select>
-
-    <div class="row two">
-      <div class="half">
-        <label for="maleVoice" data-i18n="maleVoice"></label>
-        <select id="maleVoice"></select>
-      </div>
-      <div class="half">
-        <label for="femaleVoice" data-i18n="femaleVoice"></label>
-        <select id="femaleVoice"></select>
-      </div>
-    </div>
 
     <label for="duckVolume"><span data-i18n="duckVolume"></span> <b id="duckVolumeVal"></b></label>
     <input id="duckVolume" type="range" min="0" max="100" step="5">

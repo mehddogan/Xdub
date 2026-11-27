@@ -2,7 +2,8 @@
 // Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
 
 const $ = (id) => document.getElementById(id);
-const fields = Object.keys(XDUB_DEFAULTS);
+// anahtar ayrı kaydedilir (Kaydet düğmesiyle); diğer ayarlar değiştikçe kaydedilir
+const fields = Object.keys(XDUB_DEFAULTS).filter((k) => k !== 'apiKey');
 let settings = { ...XDUB_DEFAULTS };
 let lang = 'tr';
 const T = (k, ...a) => xdubT(k, lang, ...a);
@@ -23,8 +24,6 @@ function translateUi() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = T(el.dataset.i18n); });
   fillSelect($('targetLanguage'),
     Object.entries(XDUB_LANGS).map(([code, n]) => [code, n[lang]]), settings.targetLanguage);
-  fillSelect($('maleVoice'), XDUB_VOICES.male.map((v) => [v, v]), settings.maleVoice);
-  fillSelect($('femaleVoice'), XDUB_VOICES.female.map((v) => [v, v]), settings.femaleVoice);
 }
 
 function render() {
@@ -37,16 +36,22 @@ function render() {
   $('duckVolumeVal').textContent = `%${settings.duckVolume}`;
   $('dubVolumeVal').textContent = `%${settings.dubVolume}`;
   $('subtitleSizeVal').textContent = `${settings.subtitleSize} px`;
-  const auto = settings.voiceMode === 'auto';
-  $('maleVoice').disabled = !(auto || settings.voiceMode === 'male');
-  $('femaleVoice').disabled = !(auto || settings.voiceMode === 'female');
+  renderKey();
+}
+
+function renderKey(editing) {
+  const has = !!settings.apiKey && !editing;
+  $('keyEdit').hidden = has;
+  $('keySaved').hidden = !has;
 }
 
 // Chrome senkron depolamasının yazma sınırına takılmamak için kısa gecikmeyle kaydet
 let saveTimer = null;
-function save() {
+function save(now) {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => chrome.storage.sync.set({ settings }).catch(() => {}), 350);
+  const write = () => chrome.storage.sync.set({ settings }).catch(() => {});
+  if (now) return write();
+  saveTimer = setTimeout(write, 350);
 }
 
 function readField(k) {
@@ -71,6 +76,35 @@ for (const k of fields) {
   });
 }
 
+// ---------- API anahtarı ----------
+async function saveKey() {
+  const key = $('apiKey').value.trim();
+  const msg = $('keyMsg');
+  if (!key) { msg.hidden = false; msg.textContent = T('errNoKey'); return; }
+  const btn = $('saveKey');
+  btn.disabled = true;
+  msg.hidden = false;
+  msg.textContent = T('keyChecking');
+  const r = await chrome.runtime.sendMessage({ target: 'background', type: 'checkKey', key }).catch(() => null);
+  btn.disabled = false;
+  if (!r || !r.ok) {
+    msg.textContent = T('keyInvalid');
+    return;
+  }
+  settings.apiKey = key;
+  await save(true);
+  $('apiKey').value = '';
+  msg.hidden = true;
+  renderKey();
+}
+
+$('saveKey').addEventListener('click', saveKey);
+$('apiKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
+$('changeKey').addEventListener('click', () => {
+  renderKey(true);
+  $('apiKey').focus();
+});
+
 $('reset').addEventListener('click', () => {
   settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, uiLang: settings.uiLang };
   translateUi();
@@ -83,11 +117,20 @@ $('guideLink').addEventListener('click', (e) => {
   chrome.tabs.create({ url: chrome.runtime.getURL(`guide.html?lang=${lang}`) });
 });
 
+// ---------- durum ----------
 function showState(state) {
   const running = !!state.running;
   const st = $('status');
   st.textContent = state.status || (running ? '…' : T('ready'));
-  st.classList.toggle('on', running);
+  st.classList.toggle('on', running && state.phase !== 'ready');
+  st.classList.toggle('ready', running && state.phase === 'ready');
+
+  const preparing = running && state.phase === 'preparing';
+  $('progress').hidden = !preparing;
+  $('progressFill').style.width = `${preparing ? (state.pct || 0) : 0}%`;
+  $('hint').hidden = !preparing;
+  $('hint').textContent = T('stPreparingHint');
+
   const btn = $('toggle');
   btn.textContent = running ? T('stop') : T('start');
   btn.classList.toggle('stop', running);
@@ -117,6 +160,7 @@ $('toggle').addEventListener('click', async () => {
   }
   if (!settings.apiKey) {
     showState({ error: T('errNoKey') });
+    renderKey(true);
     $('apiKey').focus();
     return;
   }
@@ -131,11 +175,6 @@ $('toggle').addEventListener('click', async () => {
 (async () => {
   const stored = await chrome.storage.sync.get('settings');
   settings = { ...XDUB_DEFAULTS, ...(stored.settings || {}) };
-  // eski sürümden kalan anahtarı taşı
-  if (!settings.apiKey) {
-    const old = await chrome.storage.local.get('settings');
-    if (old.settings && old.settings.apiKey) { settings.apiKey = old.settings.apiKey; save(); }
-  }
   lang = xdubUiLang(settings);
   translateUi();
   render();

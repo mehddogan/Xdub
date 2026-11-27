@@ -9,7 +9,9 @@ Senin ücretsiz Google Gemini API anahtarınla çalışır. Hesap, sunucu ya da 
 ## Özellikler
 
 - Videonun tamamı Gemini ile bağlamı gözetilerek çevrilir, anlık kelime kelime tahmin yapılmaz
-- İki sabit ve doğal Gemini sesi (bir kadın, bir erkek); hangisinin konuşacağını konuşanın ses perdesi belirler
+- İki sabit ve doğal Gemini sesi: Kore (kadın) ve Charon (erkek); hangisinin konuşacağını konuşanın ses perdesi belirler
+- Videoyu oynatmadan önce ilk dakikayı hazırlar, ilerlemeyi pencerede gösterir
+- Bütün uygun Gemini modellerini (yedek olarak Gemma'yı da) sırayla dener, meşgul bir model dublajı durdurmaz
 - Dublaj konuşurken videonun sesi kısılır, aralarda geri açılır
 - Tam ekranda da çalışan sarı altyazı
 - Dublaj dilleri: Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, Rusça, Arapça, Farsça, Japonca, Korece, Çince, Hintçe

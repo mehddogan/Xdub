@@ -81,3 +81,24 @@ button.link {
 footer { color: var(--muted); font-size: 11px; text-align: center; margin-top: 4px; }
 footer a { color: var(--blue); text-decoration: none; }
 footer strong { color: var(--text); }
+
+.row input[type="password"] { flex: 1; min-width: 0; }
+button.secondary {
+  padding: 7px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--blue);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary:disabled { opacity: 0.6; cursor: default; }
+.saved { display: flex; justify-content: space-between; align-items: center; color: var(--green); font-weight: 600; }
+.saved button.link { margin-top: 0; }
+.progress { height: 8px; margin-top: 10px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+#progressFill { height: 100%; width: 0; background: var(--green); transition: width 0.4s ease; }
+.muted { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.status.ready { color: var(--yellow); }
+
+[hidden] { display: none !important; }

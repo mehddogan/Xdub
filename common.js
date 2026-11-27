@@ -4,9 +4,7 @@
 var XDUB_DEFAULTS = {
   apiKey: '',
   targetLanguage: 'tr',
-  voiceMode: 'auto',        // auto | male | female
-  maleVoice: 'Charon',
-  femaleVoice: 'Kore',
+  voiceMode: 'auto',        // auto | male | female  (erkek: Charon, kadın: Kore)
   duckVolume: 20,           // dublaj konuşurken video sesi (%)
   dubVolume: 100,           // dublaj sesi (%)
   subtitles: true,
@@ -15,10 +13,7 @@ var XDUB_DEFAULTS = {
   uiLang: 'auto'            // auto | tr | en
 };
 
-var XDUB_VOICES = {
-  male: ['Charon', 'Orus', 'Fenrir', 'Puck', 'Iapetus', 'Algieba', 'Achird', 'Schedar'],
-  female: ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Sulafat', 'Despina', 'Callirrhoe', 'Vindemiatrix']
-};
+var XDUB_VOICES = { male: 'Charon', female: 'Kore' };
 
 var XDUB_LANGS = {
   tr: { tr: 'Türkçe', en: 'Turkish' },
@@ -47,11 +42,19 @@ var XDUB_TEXT = {
     getKey: 'Ücretsiz anahtar nasıl alınır?',
     targetLanguage: 'Dublaj dili',
     voiceMode: 'Seslendirme',
-    voiceAuto: 'Otomatik (kadın / erkek)',
-    voiceMale: 'Hep erkek sesi',
-    voiceFemale: 'Hep kadın sesi',
-    maleVoice: 'Erkek sesi',
-    femaleVoice: 'Kadın sesi',
+    voiceAuto: 'Otomatik (kadına Kore, erkeğe Charon)',
+    voiceMale: 'Hep erkek sesi (Charon)',
+    voiceFemale: 'Hep kadın sesi (Kore)',
+    saveKey: 'Kaydet',
+    keyChecking: 'Anahtar doğrulanıyor…',
+    keySaved: 'API anahtarı kaydedildi',
+    changeKey: 'Değiştir',
+    keyInvalid: 'Bu anahtar çalışmadı. Kontrol edip tekrar dene.',
+    stStarting: 'Çeviri başlıyor…',
+    stPreparing: 'Dublaj hazırlanıyor… %{0}',
+    stPreparingHint: 'İlk bir dakika hazır olunca haber vereceğim. Video bu sırada duraklatıldı.',
+    stReady: 'Hazır! Bu pencereyi kapatıp videoyu başlatabilirsin.',
+    stRetrying: 'Gemini modelleri meşgul, yeniden deneniyor…',
     duckVolume: 'Dublaj konuşurken video sesi',
     dubVolume: 'Dublaj sesi',
     subtitles: 'Altyazı göster',
@@ -84,11 +87,19 @@ var XDUB_TEXT = {
     getKey: 'How to get a free key?',
     targetLanguage: 'Dub language',
     voiceMode: 'Voices',
-    voiceAuto: 'Automatic (female / male)',
-    voiceMale: 'Always male voice',
-    voiceFemale: 'Always female voice',
-    maleVoice: 'Male voice',
-    femaleVoice: 'Female voice',
+    voiceAuto: 'Automatic (Kore for women, Charon for men)',
+    voiceMale: 'Always male voice (Charon)',
+    voiceFemale: 'Always female voice (Kore)',
+    saveKey: 'Save',
+    keyChecking: 'Checking the key…',
+    keySaved: 'API key saved',
+    changeKey: 'Change',
+    keyInvalid: 'This key did not work. Check it and try again.',
+    stStarting: 'Starting translation…',
+    stPreparing: 'Preparing the dub… {0}%',
+    stPreparingHint: 'I will tell you when the first minute is ready. The video is paused meanwhile.',
+    stReady: 'Ready! Close this window and play the video.',
+    stRetrying: 'Gemini models are busy, retrying…',
     duckVolume: 'Video volume while dub speaks',
     dubVolume: 'Dub volume',
     subtitles: 'Show subtitles',

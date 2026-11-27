@@ -27,11 +27,6 @@
     applyStyle();
     if (current && current.el) current.el.volume = settings.dubVolume / 100;
     if (!settings.subtitles) hideSubtitle();
-    if (running && (old.voiceMode !== settings.voiceMode || old.maleVoice !== settings.maleVoice ||
-        old.femaleVoice !== settings.femaleVoice)) {
-      if (old.maleVoice !== settings.maleVoice) dropAudio('male');
-      if (old.femaleVoice !== settings.femaleVoice) dropAudio('female');
-    }
     if (running && old.targetLanguage !== settings.targetLanguage) restart();
   });
 
@@ -68,8 +63,10 @@
       .catch((e) => ({ error: 'errGeneric', detail: String(e.message || e) }));
   }
 
+  let phase = null;     // preparing | ready | playing
+  let pct = 0;
   function setStatus(status, error) {
-    const m = { type: 'status', status };
+    const m = { type: 'status', status, phase, pct };
     if (error !== undefined) m.error = error;
     bg(m);
   }
@@ -282,8 +279,8 @@
           if (res.error === 'errKey' || res.error === 'errNoModel' || res.error === 'errQuota') {
             return fail(errorText(res));
           }
-          setStatus(T('stTranslating'), errorText(res));
-          await sleep(4000);
+          setStatus(phase === 'preparing' ? T('stPreparing', pct) : T('stRetrying'), errorText(res));
+          await sleep(3000);
           continue;
         }
         batch.forEach((i, k) => { trans[i] = res.result[k] || ''; });
@@ -472,6 +469,7 @@
   function tick() {
     if (!running || !video) return;
     const t = nowMs();
+    if (phase === 'preparing') report();
     kickVoices();
     if (!busy.translate) translateLoop();
 
@@ -556,8 +554,32 @@
     return T('stRunning', done, segs.length, voiced);
   }
 
+  let prepStart = 0;
+  function prepProgress() {
+    const end = prepStart + 60000;
+    const genders = gendersNeeded();
+    let need = 0, have = 0, untranslated = 0;
+    for (let i = indexAt(prepStart); i < segs.length && segs[i].start < end; i++) {
+      if (trans[i] == null) { untranslated++; need += genders.length; continue; }
+      if (!trans[i]) continue;
+      for (const g of genders) { need++; if (audio[i] && audio[i][g]) have++; }
+    }
+    if (need === 0) return untranslated ? 0 : 100;
+    return Math.min(100, Math.round((have / need) * 100));
+  }
+
   function report(force) {
     const n = Date.now();
+    if (phase === 'preparing') {
+      const p = prepProgress();
+      if (p !== pct || force) {
+        pct = p;
+        if (pct >= 100) { phase = 'ready'; setStatus(T('stReady'), null); return; }
+        setStatus(T('stPreparing', pct), null);
+      }
+      return;
+    }
+    if (phase === 'ready') return;
     if (!force && n - lastStatusAt < 1500) return;
     lastStatusAt = n;
     setStatus(statusLine(), null);
@@ -573,6 +595,7 @@
   function onPlay() {
     if (current && current.el && !current.el.ended) current.el.play().catch(() => {});
     setupPitch();
+    if (phase !== 'playing') { phase = 'playing'; pct = 100; report(true); }
   }
 
   function attach() {
@@ -615,9 +638,14 @@
     played = new Set();
 
     document.documentElement.classList.add('xdub-on');
+    // ilk dakika hazırlanırken videoyu duraklat
+    if (!video.paused) video.pause();
+    prepStart = nowMs();
+    phase = 'preparing';
+    pct = 0;
     attach();
     setupPitch();
-    setStatus(T('stTranslating'), null);
+    setStatus(T('stStarting'), null);
     tickTimer = setInterval(tick, 100);
     translateLoop();
   }
@@ -636,6 +664,7 @@
     document.documentElement.classList.remove('xdub-on');
     audio.forEach((a) => { if (a) { if (a.male) URL.revokeObjectURL(a.male.url); if (a.female) URL.revokeObjectURL(a.female.url); } });
     segs = []; trans = []; audio = []; played = new Set();
+    phase = null; pct = 0;
     busy.male = busy.female = busy.translate = false;
   }
 
