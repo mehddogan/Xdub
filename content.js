@@ -307,8 +307,9 @@
   let workers = { epoch: -1, male: 0, female: 0 };
 
   function lagging(g) {
+    if (phase === 'preparing') return true;          // hazırlıkta hep 3 hat
     const i = nextNeeding(g);
-    return i >= 0 && segs[i].start - nowMs() < 12000;
+    return i >= 0 && segs[i].start - nowMs() < 30000; // önümüzdeki 30 sn eksikse 3 hat
   }
 
   function kickVoices() {
@@ -376,7 +377,7 @@
         if (i < 0) break;
         const key = i + ':' + g;
         inFlight.add(key);
-        const urgent = idx > 0 || segs[i].start - nowMs() < 12000;
+        const urgent = idx > 0 || phase === 'preparing' || segs[i].start - nowMs() < 30000;
         let res;
         try { res = await bg({ type: 'tts', text: trans[i], gender: g, urgent }); }
         finally { inFlight.delete(key); }
@@ -612,7 +613,7 @@
     if (!settings.dubVoice || phase !== 'playing') { if (buffering) endBuffering(false); return; }
     const t = nowMs();
     if (buffering) {
-      const r = windowReadiness(t, 12000);
+      const r = windowReadiness(t, 25000);             // devam etmeden önce 25 sn hazır olsun
       const p = Math.round(r * 100);
       showOverlay(T('ovBuffering', p));
       if (Date.now() - (lastStatusAt || 0) > 800) { lastStatusAt = Date.now(); setStatus(T('stBuffering', p), null); }
@@ -627,7 +628,7 @@
     if (audio[k] && (audio[k].male || audio[k].female)) return;
     buffering = true;
     selfPause();
-    showOverlay(T('ovBuffering', Math.round(windowReadiness(t, 12000) * 100)));
+    showOverlay(T('ovBuffering', Math.round(windowReadiness(t, 25000) * 100)));
   }
 
   function endBuffering(resume) {

@@ -1,6 +1,6 @@
 # Xdub – YouTube için Yapay Zekâ Dublajı
 
-**Geliştiren: [Mehti Doğan](https://github.com/mehddogan)** · Sürüm 2.7.0 · [English](README.md)
+**Geliştiren: [Mehti Doğan](https://github.com/mehddogan)** · Sürüm 2.7.2 · [English](README.md)
 
 Xdub, YouTube'daki yabancı dildeki videoları **Türkçe** ya da 13 başka dilde seslendiren ücretsiz bir Chrome eklentisidir. Kadın konuşmacıya kadın, erkek konuşmacıya erkek sesi verir, çeviriyi de videonun üstünde sarı altyazı olarak gösterir.
 
