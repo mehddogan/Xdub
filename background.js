@@ -499,6 +499,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     try {
       switch (msg.type) {
         case 'start': await start(msg.tabId); sendResponse({ ok: true }); break;
+        case 'startSelf':
+          if (sender.tab && sender.tab.id != null) await start(sender.tab.id);
+          sendResponse({ ok: true });
+          break;
         case 'stop': await stop(); sendResponse({ ok: true }); break;
         case 'status': {
           const patch = { status: msg.status, phase: msg.phase || null, pct: msg.pct == null ? null : msg.pct };

@@ -68,6 +68,12 @@
   let phase = null;     // preparing | ready | playing
   let pct = 0;
   function setStatus(status, error) {
+    // test için: durumu sayfaya da yaz (yalnızca okunur bilgi)
+    try {
+      document.documentElement.dataset.xdubStatus = status || '';
+      document.documentElement.dataset.xdubError = error || '';
+      document.documentElement.dataset.xdubPhase = phase || '';
+    } catch (_) {}
     const m = { type: 'status', status, phase, pct };
     if (error !== undefined) m.error = error;
     bg(m);
@@ -853,4 +859,9 @@
   });
 
   loadSettings();
+
+  // Test tetikleyicisi: adres #xdub-test ile açılırsa dublajı kendiliğinden başlat
+  if (location.hash.includes('xdub-test')) {
+    setTimeout(() => bg({ type: 'startSelf' }), 3000);
+  }
 })();
