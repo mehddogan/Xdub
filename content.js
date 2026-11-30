@@ -301,8 +301,22 @@
     return settings.voiceMode === 'auto' ? ['male', 'female'] : [settings.voiceMode];
   }
 
+  // Ses üretim işçileri: normalde her ses için tek hat (ton sabit kalsın diye);
+  // konuşma hızlanıp ses geride kalınca 3 paralel hatta çıkar.
+  const inFlight = new Set();
+  let workers = { epoch: -1, male: 0, female: 0 };
+
+  function lagging(g) {
+    const i = nextNeeding(g);
+    return i >= 0 && segs[i].start - nowMs() < 12000;
+  }
+
   function kickVoices() {
-    for (const g of gendersNeeded()) voiceLoop(g);
+    if (workers.epoch !== voiceEpoch) workers = { epoch: voiceEpoch, male: 0, female: 0 };
+    for (const g of gendersNeeded()) {
+      const want = lagging(g) ? 3 : 1;
+      while (workers[g] < want) voiceWorker(g, workers[g]++);
+    }
   }
 
   function nextNeeding(g) {
@@ -313,6 +327,7 @@
       if (!trans[i]) continue;
       if (audio[i] && audio[i][g]) continue;
       if (played.has(i)) continue;
+      if (inFlight.has(i + ':' + g)) continue;
       return i;
     }
     return -1;
@@ -348,17 +363,21 @@
     return { url: URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })), dur: len / 48000 };
   }
 
-  async function voiceLoop(g) {
-    if (busy[g]) return;
-    busy[g] = true;
+  async function voiceWorker(g, idx) {
     const my = session;
     const myEpoch = voiceEpoch;
     let errors = 0;
     try {
       while (running && my === session && myEpoch === voiceEpoch) {
+        if (idx > 0 && !lagging(g)) break;            // ek hatlar yalnızca geride kalınca çalışır
         const i = nextNeeding(g);
         if (i < 0) break;
-        const res = await bg({ type: 'tts', text: trans[i], gender: g });
+        const key = i + ':' + g;
+        inFlight.add(key);
+        const urgent = idx > 0 || segs[i].start - nowMs() < 12000;
+        let res;
+        try { res = await bg({ type: 'tts', text: trans[i], gender: g, urgent }); }
+        finally { inFlight.delete(key); }
         if (!running || my !== session) return;
         if (res.error === 'flushed') continue;
         if (res.error) {
@@ -376,7 +395,7 @@
         report();
       }
     } finally {
-      if (myEpoch === voiceEpoch) busy[g] = false;
+      if (workers.epoch === myEpoch && workers[g] > 0) workers[g]--;
     }
   }
 
@@ -707,7 +726,6 @@
     seekTimer = setTimeout(() => {
       bg({ type: 'ttsFlush' });
       voiceEpoch++;
-      busy.male = busy.female = false;
       kickVoices();
       if (!busy.translate) translateLoop();
     }, 250);
@@ -794,7 +812,9 @@
     phase = null; pct = 0;
     buffering = false; bufferSuppressUntil = 0;
     hideOverlay();
-    busy.male = busy.female = busy.translate = false;
+    busy.translate = false;
+    voiceEpoch++;
+    inFlight.clear();
   }
 
   function fail(message) {

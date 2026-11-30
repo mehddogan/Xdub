@@ -1,5 +1,5 @@
 XDUB – AI DUBBING FOR YOUTUBE
-Developed by Mehti Doğan · Version 2.6.0 · https://github.com/mehddogan/Xdub
+Developed by Mehti Doğan · Version 2.7.0 · https://github.com/mehddogan/Xdub
 ==========================================================
 
 Xdub dubs foreign-language YouTube videos into Turkish or one of 13 other

@@ -1,6 +1,6 @@
 # Xdub – AI Dubbing for YouTube
 
-**Developed by [Mehti Doğan](https://github.com/mehddogan)** · Version 2.6.0 · [Türkçe](README.tr.md)
+**Developed by [Mehti Doğan](https://github.com/mehddogan)** · Version 2.7.0 · [Türkçe](README.tr.md)
 
 Xdub is a free Chrome extension that dubs foreign-language YouTube videos into **Turkish** or 13 other languages. Women are voiced by a female voice and men by a male voice, and the translation appears as yellow subtitles over the video.
 

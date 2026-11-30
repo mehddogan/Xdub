@@ -410,21 +410,29 @@ const voices = new Map();   // gender -> [VoiceSession, VoiceSession]
 let flushEpoch = 0;
 
 function pool(gender) {
-  const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
   let p = voices.get(gender);
-  if (!p) {
-    // her ses için tek ve kesintisiz oturum: ses karakteri baştan sona aynı kalır
-    p = [new VoiceSession(name, gender)];
-    p.forEach((v) => { v.waiting = 0; });
-    voices.set(gender, p);
-  }
+  if (!p) { p = []; voices.set(gender, p); }
   return p;
 }
 
-async function tts(text, gender) {
+function newSession(gender) {
+  const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
+  const v = new VoiceSession(name, gender);
+  v.waiting = 0;
+  return v;
+}
+
+// Normal istekler hep ana hatta gider (ses tonu sabit kalır).
+// Acil istekler (ses geride kaldıysa) boştaki hatta, gerekirse 3 hatta kadar açarak gider.
+async function tts(text, gender, urgent) {
   const epoch = flushEpoch;
   const p = pool(gender);
-  const v = p.reduce((a, b) => (b.waiting < a.waiting ? b : a));
+  if (!p.length) p.push(newSession(gender));
+  let v = p[0];
+  if (urgent) {
+    v = p.reduce((a, b) => (b.waiting < a.waiting ? b : a));
+    if (v.waiting > 0 && p.length < 3) { v = newSession(gender); p.push(v); }
+  }
   v.waiting++;
   try {
     return await v.speak(text, () => epoch !== flushEpoch);
@@ -523,7 +531,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':
           jobStart();
-          try { sendResponse({ pcm: await tts(msg.text, msg.gender) }); } finally { jobEnd(); }
+          try { sendResponse({ pcm: await tts(msg.text, msg.gender, !!msg.urgent) }); } finally { jobEnd(); }
           break;
         default: sendResponse({});
       }
