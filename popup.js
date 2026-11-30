@@ -105,6 +105,11 @@ $('changeKey').addEventListener('click', () => {
   $('apiKey').focus();
 });
 
+// Fare tekerleği açılır listelerin üstünden geçince seçim yanlışlıkla değişmesin
+document.querySelectorAll('select').forEach((sel) => {
+  sel.addEventListener('wheel', (e) => { e.preventDefault(); sel.blur(); window.scrollBy(0, e.deltaY); }, { passive: false });
+});
+
 $('reset').addEventListener('click', () => {
   settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, uiLang: settings.uiLang };
   translateUi();
