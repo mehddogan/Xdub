@@ -314,8 +314,10 @@
   function kickVoices() {
     if (workers.epoch !== voiceEpoch) workers = { epoch: voiceEpoch, male: 0, female: 0 };
     for (const g of gendersNeeded()) {
+      if (nextNeeding(g) < 0) continue;              // yapılacak iş yoksa hat açma
       const want = lagging(g) ? 3 : 1;
-      while (workers[g] < want) voiceWorker(g, workers[g]++);
+      // sabit sınırlı döngü: işçi hemen bitse bile sonsuza dönmez
+      for (let k = workers[g]; k < want; k++) { workers[g]++; voiceWorker(g, k); }
     }
   }
 
