@@ -499,8 +499,11 @@
     const el = new Audio(pick.url);
     el.volume = settings.dubVolume / 100;
     el.preservesPitch = true;
+    const lateBy = Math.max(0, nowMs() - segs[i].start);
     const avail = Math.max(800, segs[i].next - nowMs() - 120);
-    const rate = Math.min(1.15, Math.max(1, (pick.dur * 1000) / avail));   // fazla hızlandırma sesi değiştirir
+    // geride kaldıysak biraz daha hızlı oku (en fazla %25), yoksa en fazla %15
+    const cap = lateBy > 1500 ? 1.25 : 1.15;
+    const rate = Math.min(cap, Math.max(lateBy > 1500 ? 1.1 : 1, (pick.dur * 1000) / avail));
     el.playbackRate = rate * (video.playbackRate || 1);
     el.onended = () => { if (current && current.el === el) { current = null; scheduleRestore(); } };
     current = { i, el };
@@ -513,7 +516,7 @@
     return !!(current && current.el && !current.el.ended && !current.el.paused);
   }
   function lateLimit(seg, speaking) {
-    return Math.max(seg.start + 2500, seg.end - 400, speaking ? seg.end + 3000 : 0);
+    return Math.max(seg.start + 2500, seg.end - 400, speaking ? seg.end + 6000 : 0);
   }
 
   function tick() {
@@ -555,8 +558,8 @@
       if (played.has(i) || t < seg.start) continue;
       if (t > lateLimit(seg, speaking)) { played.add(i); continue; }
       if (audio[i] && (audio[i].male || audio[i].female)) {
-        // önceki cümle hâlâ okunuyorsa yarıda kesme, bitmesini bekle (çok geride kalmadıkça)
-        if (speaking && current.i !== i && t - seg.start < 3000) break;
+        // önceki cümle hâlâ okunuyorsa asla kesme, bitmesini bekle
+        if (speaking && current.i !== i) break;
         pendingStart = i;
         break;
       }
