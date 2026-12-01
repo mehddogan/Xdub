@@ -525,8 +525,26 @@
     return Math.max(seg.start + 2500, seg.end - 400, speaking ? seg.end + 6000 : 0);
   }
 
+  function currentVideo() {
+    return document.querySelector('video.html5-main-video') || document.querySelector('video');
+  }
+
+  // YouTube oynatıcıdaki video öğesini sonradan yenileyebilir: yenisine geç
+  function followVideo() {
+    const v = currentVideo();
+    if (v && v !== video) {
+      detach();
+      teardownPitch();
+      video = v;
+      attach();
+      setupPitch();
+    }
+  }
+
   function tick() {
-    if (!running || !video) return;
+    if (!running) return;
+    followVideo();
+    if (!video) return;
     const t = nowMs();
     if (phase === 'preparing') { report(); if (phase === 'preparing') showOverlay(T('ovPreparing', pct)); }
     checkBuffer();
@@ -774,7 +792,7 @@
     running = true;
     fatal = null;
     const my = ++session;
-    video = document.querySelector('video.html5-main-video') || document.querySelector('video');
+    video = currentVideo();
     if (!video) return fail(T('errNotYoutube'));
 
     setStatus(T('stLoadingCaptions'), null);
@@ -861,7 +879,9 @@
   loadSettings();
 
   // Test tetikleyicisi: adres #xdub-test ile açılırsa dublajı kendiliğinden başlat
-  if (location.hash.includes('xdub-test')) {
+  if (location.hash.includes('xdub-reload')) {
+    bg({ type: 'reloadSelf' });
+  } else if (location.hash.includes('xdub-test')) {
     setTimeout(() => bg({ type: 'startSelf' }), 3000);
   }
 })();

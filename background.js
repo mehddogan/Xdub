@@ -499,6 +499,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     try {
       switch (msg.type) {
         case 'start': await start(msg.tabId); sendResponse({ ok: true }); break;
+        case 'reloadSelf':
+          sendResponse({ ok: true });
+          setTimeout(() => chrome.runtime.reload(), 200);
+          break;
         case 'startSelf':
           if (sender.tab && sender.tab.id != null) await start(sender.tab.id);
           sendResponse({ ok: true });
