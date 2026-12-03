@@ -4,8 +4,15 @@
 // Geliştiren: Mehti Doğan · https://github.com/mehddogan/Xdub
 
 (() => {
-  if (window.__xdubContent) return;
-  window.__xdubContent = true;
+  // Eklenti yeniden yüklenince sayfada eski kopya kalabilir: en son yüklenen kopya geçerlidir,
+  // eskisi kendini susturur (aynı cümle iki kez okunmasın).
+  const instanceId = Math.random().toString(36).slice(2);
+  window.__xdubContent = instanceId;
+  document.documentElement.dataset.xdubInstance = instanceId;
+  function orphaned() {
+    try { if (!chrome.runtime || !chrome.runtime.id) return true; } catch (_) { return true; }
+    return document.documentElement.dataset.xdubInstance !== instanceId;
+  }
 
   let settings = { ...XDUB_DEFAULTS };
   let lang = 'tr';
@@ -126,16 +133,27 @@
   }
 
   // json3 ya da XML altyazıyı kelime listesine çevir
-  function parseCaptions(body) {
+  function parseCaptions(body, isAsr) {
     const words = [];
     const trimmed = body.trim();
     if (trimmed.startsWith('{')) {
       let j;
       try { j = JSON.parse(trimmed); } catch (_) { return []; }
+      let prevLines = [];
       for (const ev of j.events || []) {
         if (!ev.segs) continue;
         const st = ev.tStartMs || 0;
         const dur = ev.dDurationMs || 0;
+        // tam satırlı (kayan) altyazıda önceki altyazıdan tekrar eden satırları at
+        const full = ev.segs.map((s) => s.utf8 || '').join('');
+        if (!isAsr) {
+          const lines = full.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+          const fresh = lines.filter((l) => !prevLines.includes(l));
+          if (lines.length) prevLines = lines;
+          if (!fresh.length) continue;
+          words.push({ t: st, e: st + dur, w: fresh.join(' ') });
+          continue;
+        }
         const segs = ev.segs.filter((s) => s.utf8 && s.utf8.trim());
         segs.forEach((s, i) => {
           const t = st + (s.tOffsetMs || 0);
@@ -213,6 +231,7 @@
       s.text = s.text.replace(/\s+/g, ' ').trim();
       if (!s.text || /^[\[(♪].*[\])♪]$/.test(s.text)) continue;
       const last = out[out.length - 1];
+      if (last && s.text === last.text) { last.end = Math.max(last.end, s.end); continue; }
       if (last && s.start - last.end < 400 && (last.end - last.start < 1000 || s.end - s.start < 700) &&
           s.end - last.start < 11000) {
         last.text += ' ' + s.text;
@@ -513,6 +532,7 @@
     el.playbackRate = rate * (video.playbackRate || 1);
     el.onended = () => { if (current && current.el === el) { current = null; scheduleRestore(); } };
     current = { i, el };
+    try { document.documentElement.dataset.xdubPlayed = `${i}|${trans[i]}`; } catch (_) {}
     el.play().catch(() => {});
     duck();
     return true;
@@ -543,6 +563,7 @@
 
   function tick() {
     if (!running) return;
+    if (orphaned()) { teardown(); return; }
     followVideo();
     if (!video) return;
     const t = nowMs();
@@ -806,7 +827,7 @@
     const body = await fetchCaptionBody(track, info.videoId);
     if (my !== session) return;
     if (!body) return fail(T('errCaptionFetch'));
-    segs = buildSegments(parseCaptions(body));
+    segs = buildSegments(parseCaptions(body, track.kind === 'asr'));
     if (!segs.length) return fail(T('errCaptionFetch'));
     trans = new Array(segs.length).fill(null);
     audio = new Array(segs.length);
