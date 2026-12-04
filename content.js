@@ -572,6 +572,19 @@
     followVideo();
     if (!video) return;
     const t = nowMs();
+    // tanılama (yalnızca okunur): çeviri/ses/işçi durumu
+    if (!window.__xdubDbgAt || Date.now() - window.__xdubDbgAt > 1000) {
+      window.__xdubDbgAt = Date.now();
+      try {
+        document.documentElement.dataset.xdubDebug = JSON.stringify({
+          t: Math.round(t / 1000), segs: segs.length,
+          trans: trans.filter((x) => x != null).length,
+          male: audio.filter((a) => a && a.male).length, female: audio.filter((a) => a && a.female).length,
+          inFlight: inFlight.size, workers: { m: workers.male, f: workers.female, e: workers.epoch, ve: voiceEpoch },
+          busyT: busy.translate, next: { m: nextNeeding('male'), f: nextNeeding('female') }, genders: gendersNeeded(), phase
+        });
+      } catch (_) {}
+    }
     if (phase === 'preparing') { report(); if (phase === 'preparing') showOverlay(T('ovPreparing', pct)); }
     checkBuffer();
     kickVoices();
