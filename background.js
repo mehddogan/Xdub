@@ -127,6 +127,17 @@ async function translate(lines, context) {
     `correct suffixes and apostrophes for proper names (e.g. Gorthak'a), and proper punctuation. Re-read each line before answering.`;
   const payload = JSON.stringify({ context, lines });
 
+  // Claude anahtarı varsa çeviriyi Claude yapar; hata olursa Gemini'ye düşer
+  if (s.claudeKey) {
+    try {
+      const out = await claudeTranslate(s.claudeKey, system, payload, lines);
+      setState({ error: null });
+      return out;
+    } catch (e) {
+      await setState({ error: `Claude: ${String(e.message || e).slice(0, 140)} (Gemini ile devam)` });
+    }
+  }
+
   // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
   const { goodText, badText = {} } = await chrome.storage.local.get(['goodText', 'badText']);
   const nowT = Date.now();
@@ -245,6 +256,43 @@ async function translate(lines, context) {
   }
   if (lastFail && lastFail.status === 429) throw new XdubError('errQuota', lastFail.msg);
   throw new XdubError('errGeneric', lastFail ? `${lastFail.model}: ${lastFail.msg}` : 'no model');
+}
+
+// ---------- Claude ile çeviri ----------
+const CLAUDE_API = 'https://api.anthropic.com/v1';
+const CLAUDE_MODEL = 'claude-haiku-5-5';
+
+function claudeHeaders(key) {
+  return {
+    'x-api-key': key,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+    'content-type': 'application/json'
+  };
+}
+
+async function claudeTranslate(key, system, payload, lines) {
+  const res = await fetchTimeout(`${CLAUDE_API}/messages`, {
+    method: 'POST',
+    headers: claudeHeaders(key),
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 4096,
+      temperature: 0.3,
+      system: system + ' Output ONLY the JSON array, with no other text.',
+      messages: [{ role: 'user', content: payload }]
+    })
+  }, lines.length <= 8 ? 20000 : 45000);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
+  const text = (body.content || []).map((c) => c.text || '').join('');
+  let arr = null;
+  try { arr = JSON.parse(text); } catch (_) {
+    const a = text.indexOf('['), b = text.lastIndexOf(']');
+    if (a >= 0 && b > a) { try { arr = JSON.parse(text.slice(a, b + 1)); } catch (_) {} }
+  }
+  if (!Array.isArray(arr) || !arr.length) throw new Error('bad JSON');
+  return lines.map((_, i) => String(arr[i] || '').trim());
 }
 
 // ---------- seslendirme: her ses için kalıcı bir Gemini Live oturumu ----------
@@ -521,6 +569,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           closeVoices();
           await setState({ running: false, tabId: null, status: msg.status, error: msg.error || null, phase: null, pct: null });
           sendResponse({ ok: true });
+          break;
+        }
+        case 'checkClaudeKey': {
+          try {
+            const res = await fetchTimeout(`${CLAUDE_API}/models`, { headers: claudeHeaders(msg.key) }, 15000);
+            sendResponse({ ok: res.ok, status: res.status });
+          } catch (e) {
+            sendResponse({ ok: false, status: 0 });
+          }
           break;
         }
         case 'checkKey': {

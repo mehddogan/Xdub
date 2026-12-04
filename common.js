@@ -3,6 +3,7 @@
 
 var XDUB_DEFAULTS = {
   apiKey: '',
+  claudeKey: '',            // varsa çeviri Claude ile yapılır
   targetLanguage: 'tr',
   voiceMode: 'auto',        // auto | male | female  (erkek: Charon, kadın: Kore)
   duckVolume: 20,           // dublaj konuşurken video sesi (%)
@@ -44,7 +45,9 @@ var XDUB_TEXT = {
     ready: 'Hazır',
     start: 'Dublajı başlat',
     stop: 'Dublajı durdur',
-    apiKey: 'Gemini API anahtarı',
+    apiKey: 'Gemini API anahtarı (ses için)',
+    claudeKey: 'Claude API anahtarı (çeviri için, isteğe bağlı)',
+    claudeSaved: 'Claude anahtarı kaydedildi, çeviri Claude ile yapılıyor',
     getKey: 'Ücretsiz anahtar nasıl alınır?',
     targetLanguage: 'Dublaj dili',
     voiceMode: 'Seslendirme',
@@ -94,7 +97,9 @@ var XDUB_TEXT = {
     ready: 'Ready',
     start: 'Start dubbing',
     stop: 'Stop dubbing',
-    apiKey: 'Gemini API key',
+    apiKey: 'Gemini API key (for voices)',
+    claudeKey: 'Claude API key (for translation, optional)',
+    claudeSaved: 'Claude key saved, translation uses Claude',
     getKey: 'How to get a free key?',
     targetLanguage: 'Dub language',
     voiceMode: 'Voices',

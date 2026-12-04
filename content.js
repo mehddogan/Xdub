@@ -527,8 +527,13 @@
     const lateBy = Math.max(0, nowMs() - segs[i].start);
     const avail = Math.max(800, segs[i].next - nowMs() - 120);
     // geride kaldıysak biraz daha hızlı oku (en fazla %25), yoksa en fazla %15
-    const cap = lateBy > 1500 ? 1.25 : 1.15;
-    const rate = Math.min(cap, Math.max(lateBy > 1500 ? 1.1 : 1, (pick.dur * 1000) / avail));
+    const cap = lateBy > 1500 ? 1.25 : 1.2;
+    // model bazen ağır konuşur: harf sayısına göre beklenen süreyi aşıyorsa hızlandır
+    const chars = (trans[i] || '').length;
+    const expected = Math.max(0.8, chars / 15);           // ~15 harf/sn doğal konuşma
+    const slowFix = pick.dur > expected * 1.15 ? pick.dur / (expected * 1.05) : 1;
+    const fit = (pick.dur * 1000) / avail;
+    const rate = Math.min(cap, Math.max(lateBy > 1500 ? 1.1 : 1, slowFix, fit));
     el.playbackRate = rate * (video.playbackRate || 1);
     el.onended = () => { if (current && current.el === el) { current = null; scheduleRestore(); } };
     current = { i, el };

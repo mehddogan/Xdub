@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 // anahtar ayrı kaydedilir (Kaydet düğmesiyle); diğer ayarlar değiştikçe kaydedilir
-const fields = Object.keys(XDUB_DEFAULTS).filter((k) => k !== 'apiKey');
+const fields = Object.keys(XDUB_DEFAULTS).filter((k) => k !== 'apiKey' && k !== 'claudeKey');
 let settings = { ...XDUB_DEFAULTS };
 let lang = 'tr';
 const T = (k, ...a) => xdubT(k, lang, ...a);
@@ -39,10 +39,13 @@ function render() {
   renderKey();
 }
 
-function renderKey(editing) {
+function renderKey(editing, editingClaude) {
   const has = !!settings.apiKey && !editing;
   $('keyEdit').hidden = has;
   $('keySaved').hidden = !has;
+  const hasC = !!settings.claudeKey && !editingClaude;
+  $('claudeEdit').hidden = hasC;
+  $('claudeSaved').hidden = !hasC;
 }
 
 // Chrome senkron depolamasının yazma sınırına takılmamak için kısa gecikmeyle kaydet
@@ -98,6 +101,34 @@ async function saveKey() {
   renderKey();
 }
 
+async function saveClaude() {
+  const key = $('claudeKey').value.trim();
+  const msg = $('claudeMsg');
+  msg.hidden = false;
+  if (!key) {               // boş bırakıp kaydetmek Claude'u kapatır
+    settings.claudeKey = '';
+    await save(true);
+    msg.hidden = true;
+    renderKey();
+    return;
+  }
+  const btn = $('saveClaude');
+  btn.disabled = true;
+  msg.textContent = T('keyChecking');
+  const r = await chrome.runtime.sendMessage({ target: 'background', type: 'checkClaudeKey', key }).catch(() => null);
+  btn.disabled = false;
+  if (!r || !r.ok) { msg.textContent = T('keyInvalid'); return; }
+  settings.claudeKey = key;
+  await save(true);
+  $('claudeKey').value = '';
+  msg.hidden = true;
+  renderKey();
+}
+
+$('saveClaude').addEventListener('click', saveClaude);
+$('claudeKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveClaude(); });
+$('changeClaude').addEventListener('click', () => { renderKey(false, true); $('claudeKey').focus(); });
+
 $('saveKey').addEventListener('click', saveKey);
 $('apiKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
 $('changeKey').addEventListener('click', () => {
@@ -111,7 +142,7 @@ document.querySelectorAll('select').forEach((sel) => {
 });
 
 $('reset').addEventListener('click', () => {
-  settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, uiLang: settings.uiLang };
+  settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, claudeKey: settings.claudeKey, uiLang: settings.uiLang };
   translateUi();
   render();
   save();
