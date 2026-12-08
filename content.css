@@ -51,3 +51,13 @@ html.xdub-on .ytp-caption-window-container { display: none !important; }
   opacity: 0.92;
 }
 #xdub-subtitle .xdub-orig[hidden] { display: none; }
+
+/* çift altyazıda kelimenin üzerine gelince diğer dildeki karşılığı parlar */
+#xdub-subtitle.xdub-hover.xdub-visible { pointer-events: auto; cursor: default; }
+#xdub-subtitle .xdub-w { border-radius: 4px; padding: 0 1px; transition: background-color 0.12s ease, color 0.12s ease; }
+#xdub-subtitle .xdub-w.xdub-glow {
+  background: rgba(47, 187, 79, 0.85);
+  color: #ffffff;
+  text-shadow: none;
+  box-shadow: 0 0 10px rgba(47, 187, 79, 0.9);
+}

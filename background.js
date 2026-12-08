@@ -300,6 +300,37 @@ async function claudeTranslate(key, system, payload, lines) {
   return lines.map((_, i) => String(arr[i] || '').trim());
 }
 
+// ---------- kelime eşleştirme (çift altyazıda üzerine gelince karşılığı parlasın) ----------
+async function alignWords(items) {
+  const s = await getSettings();
+  if (!s.claudeKey) return null;
+  const system =
+    'You align words between a subtitle line and its translation. ' +
+    'Input is a JSON array of items {"a": [tokens of line A], "b": [tokens of line B]}; tokens are numbered by their position from 0. ' +
+    'For every item return a list of aligned groups [[A token indices], [B token indices]] linking each word to the word or words that carry the same meaning in the other line. ' +
+    'Multi-word expressions may map to one word and vice versa (e.g. "look up" -> "aramak", "evdeyim" -> "I am at home"). ' +
+    'Leave out tokens that have no counterpart. Return ONLY a JSON array with exactly one list of groups per item, in order, e.g. [[[[0],[1]],[[1,2],[0]]]].';
+  const res = await fetchTimeout(`${CLAUDE_API}/messages`, {
+    method: 'POST',
+    headers: claudeHeaders(s.claudeKey),
+    body: JSON.stringify({
+      model: CLAUDE_MODEL, max_tokens: 8000, temperature: 0,
+      system, messages: [{ role: 'user', content: JSON.stringify(items) }]
+    })
+  }, 45000);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
+  const text = (body.content || []).map((c) => c.text || '').join('');
+  let arr = null;
+  try { arr = JSON.parse(text); } catch (_) {
+    const a = text.indexOf('['), b = text.lastIndexOf(']');
+    if (a >= 0 && b > a) { try { arr = JSON.parse(text.slice(a, b + 1)); } catch (_) {} }
+  }
+  if (!Array.isArray(arr)) throw new Error('bad JSON');
+  return items.map((_, i) => (Array.isArray(arr[i]) ? arr[i] : []).filter(
+    (g) => Array.isArray(g) && Array.isArray(g[0]) && Array.isArray(g[1])));
+}
+
 // ---------- seslendirme: her ses için kalıcı bir Gemini Live oturumu ----------
 function joinBase64(chunks) {
   let bin = '';
@@ -597,6 +628,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case 'translate':
           jobStart();
           try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.lang) }); } finally { jobEnd(); }
+          break;
+        case 'align':
+          try { sendResponse({ result: await alignWords(msg.items) }); }
+          catch (e) { sendResponse({ error: String(e.message || e) }); }
           break;
         case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':

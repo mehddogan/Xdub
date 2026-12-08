@@ -255,6 +255,8 @@
   let segs = [];
   let trans = [];
   let transEn = [];        // çift altyazı için İngilizce satır (kaynak İngilizce değilse)
+  let align = [];          // kelime eşleştirmeleri: [[[üst idx],[alt idx]], ...]
+  const aligning = new Set();
   let srcLang = 'en';
   let audio = [];
   let played = new Set();
@@ -325,8 +327,9 @@
           bg({ type: 'translate', lines, context, lang: 'en' }).then((r) => {
             if (my !== session || !r || r.error || !r.result) return;
             batch.forEach((i, k) => { transEn[i] = r.result[k] || ''; });
+            requestAlign(batch);
           });
-        }
+        } else if (settings.dualSubs) requestAlign(batch);
       }
     } finally {
       busy.translate = false;
@@ -619,9 +622,13 @@
         frac = (t - sg.start) / Math.max(1, sg.end - sg.start);
       }
       frac = Math.min(0.999, Math.max(0, frac));
-      showSubtitle(pickChunk(trans[subIdx], frac), settings.dualSubs ? pickChunk(srcLang === 'en' ? segs[subIdx].text : (transEn[subIdx] || ''), frac) : '');
+      if (hoverPaused) { /* kullanıcı kelimelere bakıyor: altyazıyı sabit tut */ }
+      else if (settings.dualSubs) {
+        if (!align[subIdx]) requestAlign([subIdx]);
+        showSubtitle(pickChunkAt(trans[subIdx], frac), pickChunkAt(bottomText(subIdx), frac), subIdx);
+      } else showSubtitle(pickChunk(trans[subIdx], frac), '');
     }
-    else hideSubtitle();
+    else if (!hoverPaused) hideSubtitle();
 
     if (video.paused || !settings.dubVoice) return;
 
@@ -725,7 +732,7 @@
     buffering = false;
     hideOverlay();
     report(true);
-    if (resume) selfPlay();
+    if (resume && !hoverPaused) selfPlay();
   }
 
   // ---------- altyazı kutusu ----------
@@ -735,6 +742,22 @@
     if (!box) return;
     if (boxTr) boxTr.style.color = settings.subtitleColor;
     box.style.fontSize = `${settings.subtitleSize}px`;
+  }
+
+  // ---------- kelime eşleştirme ----------
+  const words = (t) => (t || '').split(/\s+/).filter(Boolean);
+  function bottomText(i) { return srcLang === 'en' ? segs[i].text : (transEn[i] || ''); }
+  function requestAlign(idxs) {
+    const my = session;
+    const list = idxs.filter((i) => !align[i] && !aligning.has(i) && trans[i] && bottomText(i));
+    if (!list.length) return;
+    list.forEach((i) => aligning.add(i));
+    bg({ type: 'align', items: list.map((i) => ({ a: words(trans[i]), b: words(bottomText(i)) })) }).then((r) => {
+      list.forEach((i) => aligning.delete(i));
+      if (my !== session || !r || r.error || !r.result) return;
+      list.forEach((i, k) => { align[i] = r.result[k] || []; });
+      lastRender = '';   // ekrandaki satırı eşleştirmeyle yeniden çiz
+    });
   }
 
   // metni en fazla ~70 harflik parçalara böl (önce noktalama, sonra boşluk)
@@ -764,27 +787,80 @@
     chunkCache.set(text, out);
     return out;
   }
-  function pickChunk(text, frac) {
+  function pickChunk(text, frac) { return pickChunkAt(text, frac).text; }
+  // seçilen parçayı ve parçanın ilk kelimesinin cümledeki sırasını döndürür
+  function pickChunkAt(text, frac) {
     const c = chunks(text || '');
-    if (c.length <= 1) return c[0] || '';
+    if (c.length <= 1) return { text: c[0] || '', offset: 0 };
     // her parçaya harf sayısı oranında süre ver
     const total = c.reduce((a, x) => a + x.length, 0);
-    let acc = 0;
-    for (const part of c) { acc += part.length; if (frac < acc / total) return part; }
-    return c[c.length - 1];
+    let acc = 0, off = 0;
+    for (let k = 0; k < c.length; k++) {
+      acc += c[k].length;
+      if (frac < acc / total || k === c.length - 1) return { text: c[k], offset: off };
+      off += words(c[k]).length;
+    }
   }
 
   let boxTr = null, boxOrig = null;
-  function showSubtitle(text, original) {
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'xdub-subtitle';
-      boxTr = document.createElement('div');
-      boxTr.className = 'xdub-tr';
-      boxOrig = document.createElement('div');
-      boxOrig.className = 'xdub-orig';
-      box.append(boxTr, boxOrig);
+  let lastRender = '';
+  let hoverPaused = false;         // fare altyazıdayken videoyu biz durdurduk mu
+  let shownIdx = -1;
+  function makeBox() {
+    box = document.createElement('div');
+    box.id = 'xdub-subtitle';
+    boxTr = document.createElement('div');
+    boxTr.className = 'xdub-tr';
+    boxOrig = document.createElement('div');
+    boxOrig.className = 'xdub-orig';
+    box.append(boxTr, boxOrig);
+    // fare altyazıya gelince video dursun, çekilince devam etsin
+    box.addEventListener('mouseenter', () => {
+      if (!settings.dualSubs || !video || video.paused) return;
+      hoverPaused = true;
+      selfPause();
+    });
+    box.addEventListener('mouseleave', () => {
+      clearGlow();
+      if (hoverPaused) {
+        hoverPaused = false;
+        if (video && video.paused) selfPlay();
+      }
+    });
+    box.addEventListener('mouseover', (e) => {
+      const w = e.target.closest && e.target.closest('.xdub-w');
+      if (w) glow(w.dataset.side, +w.dataset.i); else clearGlow();
+    });
+  }
+  function clearGlow() {
+    if (box) box.querySelectorAll('.xdub-glow').forEach((el) => el.classList.remove('xdub-glow'));
+  }
+  // üzerine gelinen kelimenin grubunu ve diğer dildeki karşılığını parlat
+  function glow(side, i) {
+    clearGlow();
+    const groups = align[shownIdx] || [];
+    const a = new Set(), b = new Set();
+    for (const g of groups) {
+      if ((side === 'a' ? g[0] : g[1]).includes(i)) { g[0].forEach((x) => a.add(x)); g[1].forEach((x) => b.add(x)); }
     }
+    if (side === 'a') a.add(i); else b.add(i);
+    boxTr.querySelectorAll('.xdub-w').forEach((el) => { if (a.has(+el.dataset.i)) el.classList.add('xdub-glow'); });
+    boxOrig.querySelectorAll('.xdub-w').forEach((el) => { if (b.has(+el.dataset.i)) el.classList.add('xdub-glow'); });
+  }
+  function fillWords(el, part, side) {
+    el.textContent = '';
+    words(part.text).forEach((w, k) => {
+      if (k) el.append(' ');
+      const sp = document.createElement('span');
+      sp.className = 'xdub-w';
+      sp.dataset.side = side;
+      sp.dataset.i = String(part.offset + k);
+      sp.textContent = w;
+      el.append(sp);
+    });
+  }
+  function showSubtitle(top, bottom, idx) {
+    if (!box) makeBox();
     const parent = document.fullscreenElement || document.body;
     if (box.parentNode !== parent) parent.appendChild(box);
     applyStyle();
@@ -797,11 +873,24 @@
         box.style.maxWidth = `${r.width * 0.9}px`;
       }
     }
-    if (boxTr.textContent !== text) boxTr.textContent = text;
-    // çift altyazı: altta videonun orijinal cümlesi
-    const orig = original || '';
-    if (boxOrig.textContent !== orig) boxOrig.textContent = orig;
-    boxOrig.hidden = !orig;
+    const dual = typeof top === 'object';
+    box.classList.toggle('xdub-hover', dual);
+    if (dual) {
+      // çift altyazı: kelimeler ayrı ayrı, üzerine gelince karşılığı parlar
+      const key = `${idx}|${top.offset}|${top.text}|${bottom.offset}|${bottom.text}|${align[idx] ? 1 : 0}`;
+      if (key !== lastRender) {
+        lastRender = key;
+        shownIdx = idx;
+        fillWords(boxTr, top, 'a');
+        fillWords(boxOrig, bottom, 'b');
+      }
+      boxOrig.hidden = !bottom.text;
+    } else {
+      lastRender = '';
+      if (boxTr.textContent !== top) boxTr.textContent = top;
+      boxOrig.textContent = '';
+      boxOrig.hidden = true;
+    }
     box.classList.add('xdub-visible');
   }
 
@@ -874,6 +963,7 @@
   function onPlay() {
     if (current && current.el && !current.el.ended) current.el.play().catch(() => {});
     setupPitch();
+    if (!selfAction) hoverPaused = false;   // kullanıcı kendisi oynattı
     if (!selfAction && buffering) {
       // kullanıcı beklemeden oynattı: zorlamayalım
       buffering = false;
@@ -920,6 +1010,7 @@
     if (!segs.length) return fail(T('errCaptionFetch'));
     trans = new Array(segs.length).fill(null);
     transEn = new Array(segs.length);
+    align = []; aligning.clear(); lastRender = '';
     srcLang = track.languageCode.split('-')[0];
     audio = new Array(segs.length);
     played = new Set();
@@ -950,7 +1041,7 @@
     hideSubtitle();
     document.documentElement.classList.remove('xdub-on');
     audio.forEach((a) => { if (a) { if (a.male) URL.revokeObjectURL(a.male.url); if (a.female) URL.revokeObjectURL(a.female.url); } });
-    segs = []; trans = []; transEn = []; audio = []; played = new Set();
+    segs = []; trans = []; transEn = []; align = []; aligning.clear(); hoverPaused = false; audio = []; played = new Set();
     phase = null; pct = 0;
     buffering = false; bufferSuppressUntil = 0;
     hideOverlay();
