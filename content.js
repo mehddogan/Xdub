@@ -100,14 +100,17 @@
       (!videoId || !param(entry.url, 'v') || param(entry.url, 'v') === videoId);
   }
 
+  // Videonun KONUŞULAN dilindeki altyazıyı seç (kanalın yüklediği başka dil çevirilerini değil)
   function chooseTrack(tracks) {
-    const asr = tracks.find((t) => t.kind === 'asr');
-    const spoken = asr ? asr.languageCode.split('-')[0] : null;
+    const base = (t) => t.languageCode.split('-')[0];
+    const asr = tracks.find((t) => t.kind === 'asr');           // otomatik altyazı her zaman konuşma dilindedir
+    const def = tracks.find((t) => t.isDefault);                // YouTube'un ses diline göre varsayılanı
+    const spoken = asr ? base(asr) : def ? base(def) : null;
     if (spoken) {
-      const manual = tracks.find((t) => t.kind !== 'asr' && t.languageCode.split('-')[0] === spoken);
-      return manual || asr;
+      const manual = tracks.find((t) => t.kind !== 'asr' && base(t) === spoken);
+      return manual || asr || def;
     }
-    return tracks.find((t) => t.kind !== 'asr') || tracks[0];
+    return tracks.find((t) => base(t) === 'en' && t.kind !== 'asr') || tracks.find((t) => base(t) === 'en') || tracks[0];
   }
 
   async function fetchCaptionBody(track, videoId) {

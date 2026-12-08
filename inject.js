@@ -53,12 +53,20 @@
     const p = player();
     if (!p || !p.getPlayerResponse) return [];
     const r = p.getPlayerResponse() || {};
-    const list = (((r.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
-    return list.map((t) => ({
+    const tl = (r.captions || {}).playerCaptionsTracklistRenderer || {};
+    const list = tl.captionTracks || [];
+    // YouTube'un videonun ses diline göre varsaydığı altyazı
+    let defIdx = -1;
+    try {
+      const at = (tl.audioTracks || [])[tl.defaultAudioTrackIndex || 0];
+      if (at && typeof at.defaultCaptionTrackIndex === 'number') defIdx = at.defaultCaptionTrackIndex;
+    } catch (_) {}
+    return list.map((t, i) => ({
       languageCode: t.languageCode,
       kind: t.kind || '',
       name: trackName(t),
-      baseUrl: t.baseUrl
+      baseUrl: t.baseUrl,
+      isDefault: i === defIdx
     }));
   }
 
