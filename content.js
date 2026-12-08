@@ -625,7 +625,8 @@
       if (hoverPaused) { /* kullanıcı kelimelere bakıyor: altyazıyı sabit tut */ }
       else if (settings.dualSubs) {
         if (!align[subIdx] && !aligning.has(subIdx) && Date.now() > alignRetryAt) { alignRetryAt = Date.now() + 4000; requestAlign([subIdx]); }
-        showSubtitle(pickChunkAt(trans[subIdx], frac), pickChunkAt(bottomText(subIdx), frac), subIdx);
+        const top = pickChunkAt(trans[subIdx], frac);
+        showSubtitle(top, syncedBottom(subIdx, top, frac), subIdx);
       } else showSubtitle(pickChunk(trans[subIdx], frac), '');
     }
     else if (!hoverPaused) hideSubtitle();
@@ -779,6 +780,36 @@
     return out;
   }
   let alignOk = 0, alignErr = '', alignRetryAt = 0;
+  // alt satırı, üstte görünen Türkçe parçanın karşılıklarına göre böl (iki satır hep aynı kısmı göstersin)
+  function syncedBottom(i, top, frac) {
+    const bt = bottomText(i);
+    const groups = align[i];
+    const tc = chunks(trans[i] || '');
+    if (!groups || !groups.length || tc.length <= 1) return tc.length <= 1 ? { text: bt, offset: 0 } : pickChunkAt(bt, frac);
+    const bw = words(bt), n = bw.length;
+    // her Türkçe parça için karşılık gelen İngilizce kelimelerin aralığı
+    let off = 0, k0 = -1;
+    const ranges = tc.map((c, k) => {
+      const len = words(c).length, lo = off, hi = off + len;
+      if (top.offset === off) k0 = k;
+      off = hi;
+      const b = [];
+      for (const g of groups) if (g[0].some((x) => x >= lo && x < hi)) b.push(...g[1]);
+      return b.length ? [Math.min(...b), Math.max(...b)] : null;
+    });
+    if (k0 < 0 || !ranges.some(Boolean)) return pickChunkAt(bt, frac);
+    // aralıkları boşluksuz ve sıralı bir bölüşüme çevir
+    let start = 0;
+    for (let k = 0; k < tc.length; k++) {
+      const r = ranges[k];
+      let end = k === tc.length - 1 ? n - 1 : Math.max(r ? r[1] : start - 1, start - 1);
+      // sonraki parçaların karşılıklarına taşma
+      for (let j = k + 1; j < tc.length; j++) if (ranges[j] && ranges[j][0] <= end) end = Math.max(start - 1, ranges[j][0] - 1);
+      if (k === k0) return { text: bw.slice(start, end + 1).join(' '), offset: start };
+      start = Math.max(start, end + 1);
+    }
+    return pickChunkAt(bt, frac);
+  }
   function requestAlign(idxs) {
     const my = session;
     const list = idxs.filter((i) => !align[i] && !aligning.has(i) && trans[i] && bottomText(i));
