@@ -23,6 +23,20 @@
   </section>
 
   <section class="card">
+    <div id="claudeEdit">
+      <label for="claudeKey" data-i18n="claudeKey"></label>
+      <div class="row">
+        <input id="claudeKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+        <button id="saveClaude" class="secondary" data-i18n="saveKey"></button>
+      </div>
+      <div id="claudeMsg" class="error" hidden></div>
+    </div>
+    <div id="claudeSaved" class="saved" hidden>
+      <span>✓ <span data-i18n="claudeSaved"></span></span>
+      <button id="changeClaude" class="link" data-i18n="changeKey"></button>
+    </div>
+
+
     <div id="keyEdit">
       <label for="apiKey" data-i18n="apiKey"></label>
       <div class="row">
@@ -35,19 +49,6 @@
     <div id="keySaved" class="saved" hidden>
       <span>✓ <span data-i18n="keySaved"></span></span>
       <button id="changeKey" class="link" data-i18n="changeKey"></button>
-    </div>
-
-    <div id="claudeEdit">
-      <label for="claudeKey" data-i18n="claudeKey"></label>
-      <div class="row">
-        <input id="claudeKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
-        <button id="saveClaude" class="secondary" data-i18n="saveKey"></button>
-      </div>
-      <div id="claudeMsg" class="error" hidden></div>
-    </div>
-    <div id="claudeSaved" class="saved" hidden>
-      <span>✓ <span data-i18n="claudeSaved"></span></span>
-      <button id="changeClaude" class="link" data-i18n="changeKey"></button>
     </div>
 
     <label for="targetLanguage" data-i18n="targetLanguage"></label>

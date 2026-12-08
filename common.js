@@ -8,13 +8,15 @@ var XDUB_DEFAULTS = {
   voiceMode: 'auto',        // auto | male | female  (erkek: Charon, kadın: Kore)
   duckVolume: 20,           // dublaj konuşurken video sesi (%)
   dubVolume: 100,           // dublaj sesi (%)
-  dubVoice: true,          // kapalıysa yalnızca altyazı
+  dubVoice: false,         // varsayılan: yalnızca altyazı (açılırsa ses Gemini'den)
   subtitles: true,
-  dualSubs: false,          // altta orijinal dildeki altyazı
+  dualSubs: true,           // varsayılan: çift altyazı (Türkçe + İngilizce)
   subtitleColor: '#FFD400',
   subtitleSize: 28,
   uiLang: 'auto'            // auto | tr | en
 };
+
+var XDUB_SETTINGS_VERSION = 2;
 
 var XDUB_VOICES = { male: 'Charon', female: 'Kore' };
 
@@ -46,8 +48,8 @@ var XDUB_TEXT = {
     ready: 'Hazır',
     start: 'Dublajı başlat',
     stop: 'Dublajı durdur',
-    apiKey: 'Gemini API anahtarı (ses için)',
-    claudeKey: 'Claude API anahtarı (çeviri için, isteğe bağlı)',
+    apiKey: 'Gemini API anahtarı (yalnızca dublaj sesi için)',
+    claudeKey: 'Claude API anahtarı (çeviri için)',
     claudeSaved: 'Claude anahtarı kaydedildi, çeviri Claude ile yapılıyor',
     getKey: 'Ücretsiz anahtar nasıl alınır?',
     targetLanguage: 'Dublaj dili',
@@ -79,7 +81,8 @@ var XDUB_TEXT = {
     uiLang: 'Arayüz dili',
     reset: 'Varsayılanlara dön',
     developer: 'Geliştiren',
-    errNoKey: 'Önce Gemini API anahtarını gir.',
+    errNoKey: 'Önce Claude API anahtarını gir (çeviri için).',
+    errNoGeminiKey: 'Dublaj sesi için Gemini API anahtarı gerekiyor.',
     errNotYoutube: 'Bir YouTube video sayfasında başlat.',
     errNoTab: 'Sayfaya ulaşılamadı. YouTube sekmesini yenileyip tekrar dene.',
     stLoadingCaptions: 'Videonun altyazısı alınıyor…',
@@ -99,8 +102,8 @@ var XDUB_TEXT = {
     ready: 'Ready',
     start: 'Start dubbing',
     stop: 'Stop dubbing',
-    apiKey: 'Gemini API key (for voices)',
-    claudeKey: 'Claude API key (for translation, optional)',
+    apiKey: 'Gemini API key (only for the dub voice)',
+    claudeKey: 'Claude API key (for translation)',
     claudeSaved: 'Claude key saved, translation uses Claude',
     getKey: 'How to get a free key?',
     targetLanguage: 'Dub language',
@@ -132,7 +135,8 @@ var XDUB_TEXT = {
     uiLang: 'Interface language',
     reset: 'Reset to defaults',
     developer: 'Developed by',
-    errNoKey: 'Enter your Gemini API key first.',
+    errNoKey: 'Enter your Claude API key first (for translation).',
+    errNoGeminiKey: 'A Gemini API key is needed for the dub voice.',
     errNotYoutube: 'Start it on a YouTube video page.',
     errNoTab: 'Could not reach the page. Reload the YouTube tab and try again.',
     stLoadingCaptions: 'Fetching the video captions…',

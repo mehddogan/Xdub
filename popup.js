@@ -142,7 +142,7 @@ document.querySelectorAll('select').forEach((sel) => {
 });
 
 $('reset').addEventListener('click', () => {
-  settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, claudeKey: settings.claudeKey, uiLang: settings.uiLang };
+  settings = { ...XDUB_DEFAULTS, apiKey: settings.apiKey, claudeKey: settings.claudeKey, uiLang: settings.uiLang, settingsVersion: XDUB_SETTINGS_VERSION };
   translateUi();
   render();
   save();
@@ -194,8 +194,14 @@ $('toggle').addEventListener('click', async () => {
     await chrome.runtime.sendMessage({ target: 'background', type: 'stop' });
     return;
   }
-  if (!settings.apiKey) {
+  if (!settings.claudeKey && !settings.apiKey) {
     showState({ error: T('errNoKey') });
+    renderKey(false, true);
+    $('claudeKey').focus();
+    return;
+  }
+  if (settings.dubVoice && !settings.apiKey) {
+    showState({ error: T('errNoGeminiKey') });
     renderKey(true);
     $('apiKey').focus();
     return;

@@ -112,8 +112,7 @@ function retryDelaySeconds(body) {
 
 async function translate(lines, context, target) {
   const s = await getSettings();
-  if (!s.apiKey) throw new XdubError('errNoKey');
-  const m = await getModels(s.apiKey);
+  if (!s.apiKey && !s.claudeKey) throw new XdubError('errNoKey');
   const langName = (XDUB_LANGS[target || s.targetLanguage] || XDUB_LANGS.tr).en;
   const system =
     `You translate YouTube video subtitles into ${langName} for a voice dub. ` +
@@ -141,6 +140,8 @@ async function translate(lines, context, target) {
   } else {
     claudeErr = 'Claude anahtarı kayıtlı değil';
   }
+  if (!s.apiKey) throw new XdubError('errGeneric', claudeErr);   // Gemini yedeği yok
+  const m = await getModels(s.apiKey);
 
   // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
   const { goodText, badText = {} } = await chrome.storage.local.get(['goodText', 'badText']);
@@ -621,5 +622,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
     const o = changes.settings.oldValue || {}, n = changes.settings.newValue || {};
     if (o.apiKey !== n.apiKey) { models = null; closeVoices(); }
     if (o.targetLanguage !== n.targetLanguage) closeVoices();
+  }
+});
+
+// Ayar sürümü: eski kurulumlarda varsayılanları yeni düzene geçir (çift altyazı açık, dublaj sesi kapalı)
+chrome.runtime.onInstalled.addListener(async () => {
+  const { settings = {} } = await chrome.storage.sync.get('settings');
+  if ((settings.settingsVersion || 1) < XDUB_SETTINGS_VERSION) {
+    settings.dubVoice = false;
+    settings.dualSubs = true;
+    settings.settingsVersion = XDUB_SETTINGS_VERSION;
+    await chrome.storage.sync.set({ settings });
   }
 });
