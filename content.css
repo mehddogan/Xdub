@@ -38,3 +38,14 @@ html.xdub-on .ytp-caption-window-container { display: none !important; }
   transition: opacity 0.2s ease;
 }
 #xdub-overlay.xdub-visible { opacity: 1; }
+
+/* çift altyazı: üstte çeviri, altta orijinal */
+#xdub-subtitle .xdub-tr { color: #FFD400; }
+#xdub-subtitle .xdub-orig {
+  margin-top: 4px;
+  color: #ffffff;
+  font-size: 0.75em;
+  font-weight: 500;
+  opacity: 0.92;
+}
+#xdub-subtitle .xdub-orig[hidden] { display: none; }

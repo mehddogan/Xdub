@@ -10,6 +10,7 @@ var XDUB_DEFAULTS = {
   dubVolume: 100,           // dublaj sesi (%)
   dubVoice: true,          // kapalıysa yalnızca altyazı
   subtitles: true,
+  dualSubs: false,          // altta orijinal dildeki altyazı
   subtitleColor: '#FFD400',
   subtitleSize: 28,
   uiLang: 'auto'            // auto | tr | en
@@ -72,6 +73,7 @@ var XDUB_TEXT = {
     dubVolume: 'Dublaj sesi',
     dubVoice: 'Dublaj sesi (kapatırsan yalnızca altyazı)',
     subtitles: 'Altyazı göster',
+    dualSubs: 'Çift altyazı (altta orijinal dil)',
     subtitleColor: 'Altyazı rengi',
     subtitleSize: 'Altyazı boyutu',
     uiLang: 'Arayüz dili',
@@ -124,6 +126,7 @@ var XDUB_TEXT = {
     dubVolume: 'Dub volume',
     dubVoice: 'Dub voice (turn off for subtitles only)',
     subtitles: 'Show subtitles',
+    dualSubs: 'Dual subtitles (original language below)',
     subtitleColor: 'Subtitle colour',
     subtitleSize: 'Subtitle size',
     uiLang: 'Interface language',

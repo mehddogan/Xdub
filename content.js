@@ -22,6 +22,7 @@
   async function loadSettings() {
     const { settings: s = {} } = await chrome.storage.sync.get('settings');
     settings = { ...XDUB_DEFAULTS, ...s };
+    if (location.hash.includes('xdub-dual')) settings.dualSubs = true;   // test için
     lang = xdubUiLang(settings);
     applyStyle();
   }
@@ -596,7 +597,7 @@
       const k = indexAt(t);
       if (segs[k] && segs[k].start <= t) subIdx = k;
     }
-    if (settings.subtitles && subIdx >= 0 && trans[subIdx]) showSubtitle(trans[subIdx]);
+    if (settings.subtitles && subIdx >= 0 && trans[subIdx]) showSubtitle(trans[subIdx], settings.dualSubs ? segs[subIdx].text : '');
     else hideSubtitle();
 
     if (video.paused || !settings.dubVoice) return;
@@ -709,14 +710,20 @@
 
   function applyStyle() {
     if (!box) return;
-    box.style.color = settings.subtitleColor;
+    if (boxTr) boxTr.style.color = settings.subtitleColor;
     box.style.fontSize = `${settings.subtitleSize}px`;
   }
 
-  function showSubtitle(text) {
+  let boxTr = null, boxOrig = null;
+  function showSubtitle(text, original) {
     if (!box) {
       box = document.createElement('div');
       box.id = 'xdub-subtitle';
+      boxTr = document.createElement('div');
+      boxTr.className = 'xdub-tr';
+      boxOrig = document.createElement('div');
+      boxOrig.className = 'xdub-orig';
+      box.append(boxTr, boxOrig);
     }
     const parent = document.fullscreenElement || document.body;
     if (box.parentNode !== parent) parent.appendChild(box);
@@ -730,7 +737,11 @@
         box.style.maxWidth = `${r.width * 0.9}px`;
       }
     }
-    if (box.textContent !== text) box.textContent = text;
+    if (boxTr.textContent !== text) boxTr.textContent = text;
+    // çift altyazı: altta videonun orijinal cümlesi
+    const orig = original || '';
+    if (boxOrig.textContent !== orig) boxOrig.textContent = orig;
+    boxOrig.hidden = !orig;
     box.classList.add('xdub-visible');
   }
 

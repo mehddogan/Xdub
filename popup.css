@@ -102,3 +102,5 @@ button.secondary:disabled { opacity: 0.6; cursor: default; }
 .status.ready { color: var(--yellow); }
 
 [hidden] { display: none !important; }
+
+.check + .check { margin-top: 8px; }
