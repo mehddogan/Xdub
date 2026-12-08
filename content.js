@@ -254,6 +254,8 @@
   let video = null;
   let segs = [];
   let trans = [];
+  let transEn = [];        // çift altyazı için İngilizce satır (kaynak İngilizce değilse)
+  let srcLang = 'en';
   let audio = [];
   let played = new Set();
   let current = null;
@@ -318,6 +320,13 @@
         batch.forEach((i, k) => { trans[i] = res.result[k] || ''; });
         report(true);
         kickVoices();
+        // kaynak altyazı İngilizce değilse çift altyazı için İngilizcesini de hazırla
+        if (settings.dualSubs && srcLang !== 'en' && settings.targetLanguage !== 'en') {
+          bg({ type: 'translate', lines, context, target: 'en' }).then((r) => {
+            if (my !== session || !r || r.error || !r.result) return;
+            batch.forEach((i, k) => { transEn[i] = r.result[k] || ''; });
+          });
+        }
       }
     } finally {
       busy.translate = false;
@@ -610,7 +619,7 @@
         frac = (t - sg.start) / Math.max(1, sg.end - sg.start);
       }
       frac = Math.min(0.999, Math.max(0, frac));
-      showSubtitle(pickChunk(trans[subIdx], frac), settings.dualSubs ? pickChunk(segs[subIdx].text, frac) : '');
+      showSubtitle(pickChunk(trans[subIdx], frac), settings.dualSubs ? pickChunk(srcLang === 'en' ? segs[subIdx].text : (transEn[subIdx] || ''), frac) : '');
     }
     else hideSubtitle();
 
@@ -910,6 +919,8 @@
     segs = buildSegments(parseCaptions(body, track.kind === 'asr'));
     if (!segs.length) return fail(T('errCaptionFetch'));
     trans = new Array(segs.length).fill(null);
+    transEn = new Array(segs.length);
+    srcLang = track.languageCode.split('-')[0];
     audio = new Array(segs.length);
     played = new Set();
 
@@ -939,7 +950,7 @@
     hideSubtitle();
     document.documentElement.classList.remove('xdub-on');
     audio.forEach((a) => { if (a) { if (a.male) URL.revokeObjectURL(a.male.url); if (a.female) URL.revokeObjectURL(a.female.url); } });
-    segs = []; trans = []; audio = []; played = new Set();
+    segs = []; trans = []; transEn = []; audio = []; played = new Set();
     phase = null; pct = 0;
     buffering = false; bufferSuppressUntil = 0;
     hideOverlay();

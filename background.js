@@ -110,11 +110,11 @@ function retryDelaySeconds(body) {
   return 0;
 }
 
-async function translate(lines, context) {
+async function translate(lines, context, target) {
   const s = await getSettings();
   if (!s.apiKey) throw new XdubError('errNoKey');
   const m = await getModels(s.apiKey);
-  const langName = (XDUB_LANGS[s.targetLanguage] || XDUB_LANGS.tr).en;
+  const langName = (XDUB_LANGS[target || s.targetLanguage] || XDUB_LANGS.tr).en;
   const system =
     `You translate YouTube video subtitles into ${langName} for a voice dub. ` +
     `Input is JSON {"context": [previous source lines], "lines": [{"text", "seconds"}]}. ` +
@@ -595,7 +595,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         case 'translate':
           jobStart();
-          try { sendResponse({ result: await translate(msg.lines, msg.context || []) }); } finally { jobEnd(); }
+          try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.target) }); } finally { jobEnd(); }
           break;
         case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':
