@@ -128,14 +128,18 @@ async function translate(lines, context) {
   const payload = JSON.stringify({ context, lines });
 
   // Claude anahtarı varsa çeviriyi Claude yapar; hata olursa Gemini'ye düşer
+  let claudeErr = '';
   if (s.claudeKey) {
     try {
       const out = await claudeTranslate(s.claudeKey, system, payload, lines);
       setState({ error: null });
       return out;
     } catch (e) {
-      await setState({ error: `Claude: ${String(e.message || e).slice(0, 140)} (Gemini ile devam)` });
+      claudeErr = `Claude: ${String(e.message || e).slice(0, 120)}`;
+      await setState({ error: `${claudeErr} (Gemini ile devam)` });
     }
+  } else {
+    claudeErr = 'Claude anahtarı kayıtlı değil';
   }
 
   // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
@@ -252,7 +256,7 @@ async function translate(lines, context) {
       lastFail = { model: pair[j], ...r };
       await markBad(pair[j]);
     }
-    if (lastFail) await setState({ error: `${lastFail.model}: ${lastFail.status} ${String(lastFail.msg).slice(0, 140)}` });
+    if (lastFail) await setState({ error: `${claudeErr ? claudeErr + ' · ' : ''}Gemini ${lastFail.model}: ${lastFail.status} ${String(lastFail.msg).slice(0, 100)}` });
   }
   if (lastFail && lastFail.status === 429) throw new XdubError('errQuota', lastFail.msg);
   throw new XdubError('errGeneric', lastFail ? `${lastFail.model}: ${lastFail.msg}` : 'no model');
