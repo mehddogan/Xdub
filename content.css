@@ -5,6 +5,8 @@
   bottom: 9%;
   transform: translateX(-50%);
   max-width: 82vw;
+  width: max-content;
+  box-sizing: border-box;
   padding: 6px 16px;
   border-radius: 8px;
   background: rgba(36, 41, 45, 0.78);
