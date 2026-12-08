@@ -600,7 +600,18 @@
       const k = indexAt(t);
       if (segs[k] && segs[k].start <= t) subIdx = k;
     }
-    if (settings.subtitles && subIdx >= 0 && trans[subIdx]) showSubtitle(trans[subIdx], settings.dualSubs ? segs[subIdx].text : '');
+    if (settings.subtitles && subIdx >= 0 && trans[subIdx]) {
+      // uzun cümleyi kısa parçalara böl, konuşmanın ilerleyişine göre sırayla göster
+      let frac;
+      if (current && current.i === subIdx && current.el && current.el.duration) {
+        frac = current.el.currentTime / current.el.duration;
+      } else {
+        const sg = segs[subIdx];
+        frac = (t - sg.start) / Math.max(1, sg.end - sg.start);
+      }
+      frac = Math.min(0.999, Math.max(0, frac));
+      showSubtitle(pickChunk(trans[subIdx], frac), settings.dualSubs ? pickChunk(segs[subIdx].text, frac) : '');
+    }
     else hideSubtitle();
 
     if (video.paused || !settings.dubVoice) return;
@@ -715,6 +726,43 @@
     if (!box) return;
     if (boxTr) boxTr.style.color = settings.subtitleColor;
     box.style.fontSize = `${settings.subtitleSize}px`;
+  }
+
+  // metni en fazla ~70 harflik parçalara böl (önce noktalama, sonra boşluk)
+  const chunkCache = new Map();
+  function chunks(text, max = 70) {
+    if (chunkCache.has(text)) return chunkCache.get(text);
+    const out = [];
+    let rest = text.trim();
+    while (rest.length > max) {
+      let cut = -1;
+      const win = rest.slice(0, max + 1);
+      for (const re of [/[.!?…;:]\s/g, /,\s/g]) {
+        let m; while ((m = re.exec(win))) if (m.index > max * 0.4) cut = m.index + 1;
+        if (cut > 0) break;
+      }
+      if (cut < 0) cut = win.lastIndexOf(' ');
+      if (cut <= 0) cut = max;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) {
+      // çok kısa son parçayı öncekine ekle
+      if (out.length && rest.length < 25 && out[out.length - 1].length + rest.length < max + 25) out[out.length - 1] += ' ' + rest;
+      else out.push(rest);
+    }
+    if (chunkCache.size > 500) chunkCache.clear();
+    chunkCache.set(text, out);
+    return out;
+  }
+  function pickChunk(text, frac) {
+    const c = chunks(text || '');
+    if (c.length <= 1) return c[0] || '';
+    // her parçaya harf sayısı oranında süre ver
+    const total = c.reduce((a, x) => a + x.length, 0);
+    let acc = 0;
+    for (const part of c) { acc += part.length; if (frac < acc / total) return part; }
+    return c[c.length - 1];
   }
 
   let boxTr = null, boxOrig = null;
