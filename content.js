@@ -624,7 +624,7 @@
       frac = Math.min(0.999, Math.max(0, frac));
       if (hoverPaused) { /* kullanıcı kelimelere bakıyor: altyazıyı sabit tut */ }
       else if (settings.dualSubs) {
-        if (!align[subIdx]) requestAlign([subIdx]);
+        if (!align[subIdx] && !aligning.has(subIdx) && Date.now() > alignRetryAt) { alignRetryAt = Date.now() + 4000; requestAlign([subIdx]); }
         showSubtitle(pickChunkAt(trans[subIdx], frac), pickChunkAt(bottomText(subIdx), frac), subIdx);
       } else showSubtitle(pickChunk(trans[subIdx], frac), '');
     }
@@ -747,16 +747,54 @@
   // ---------- kelime eşleştirme ----------
   const words = (t) => (t || '').split(/\s+/).filter(Boolean);
   function bottomText(i) { return srcLang === 'en' ? segs[i].text : (transEn[i] || ''); }
+  // eşleştirilen ifadeyi satırdaki kelime sıralarına çevir
+  const clean = (w) => w.toLocaleLowerCase('tr').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  function spanOf(tokens, phrase, used) {
+    const p = words(phrase).map(clean).filter(Boolean);
+    if (!p.length) return [];
+    // önce bitişik olarak ara
+    for (let i = 0; i + p.length <= tokens.length; i++) {
+      let ok = true;
+      for (let k = 0; k < p.length && ok; k++) ok = tokens[i + k] === p[k];
+      if (ok) { const r = p.map((_, k) => i + k); if (!r.some((x) => used.has(x))) return r; }
+    }
+    // olmazsa kelime kelime (ek farkları için baş kısmıyla) eşle
+    const r = [];
+    for (const w of p) {
+      const j = tokens.findIndex((t, x) => !used.has(x) && !r.includes(x) &&
+        (t === w || (w.length >= 4 && t.length >= 4 && t.slice(0, 4) === w.slice(0, 4))));
+      if (j >= 0) r.push(j);
+    }
+    return r;
+  }
+  function toGroups(i, pairs) {
+    const ta = words(trans[i]).map(clean), tb = words(bottomText(i)).map(clean);
+    const ua = new Set(), ub = new Set(), out = [];
+    for (const [pa, pb] of pairs) {
+      const ga = spanOf(ta, pa, ua), gb = spanOf(tb, pb, ub);
+      if (!ga.length || !gb.length) continue;
+      ga.forEach((x) => ua.add(x)); gb.forEach((x) => ub.add(x));
+      out.push([ga, gb]);
+    }
+    return out;
+  }
+  let alignOk = 0, alignErr = '', alignRetryAt = 0;
   function requestAlign(idxs) {
     const my = session;
     const list = idxs.filter((i) => !align[i] && !aligning.has(i) && trans[i] && bottomText(i));
     if (!list.length) return;
     list.forEach((i) => aligning.add(i));
-    bg({ type: 'align', items: list.map((i) => ({ a: words(trans[i]), b: words(bottomText(i)) })) }).then((r) => {
+    bg({ type: 'align', items: list.map((i) => ({ a: trans[i], b: bottomText(i) })) }).then((r) => {
       list.forEach((i) => aligning.delete(i));
-      if (my !== session || !r || r.error || !r.result) return;
-      list.forEach((i, k) => { align[i] = r.result[k] || []; });
-      lastRender = '';   // ekrandaki satırı eşleştirmeyle yeniden çiz
+      if (my !== session) return;
+      if (!r || r.error || !r.result) {
+        alignErr = String((r && (r.error + ' ' + (r.detail || ''))) || 'yanıt yok').slice(0, 160);
+        console.warn('[Xdub] eşleştirme hatası:', alignErr);
+      } else {
+        list.forEach((i, k) => { align[i] = toGroups(i, r.result[k] || []); });
+        alignOk += list.length;
+      }
+      try { document.documentElement.dataset.xdubAlign = `ok:${alignOk} err:${alignErr}`; } catch (_) {}
     });
   }
 
