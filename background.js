@@ -303,7 +303,6 @@ async function claudeTranslate(key, system, payload, lines) {
 // ---------- anlam eşleştirme (çift altyazıda üzerine gelince karşılığı parlasın) ----------
 async function alignWords(items) {
   const s = await getSettings();
-  if (!s.claudeKey) throw new Error('Claude anahtarı yok');
   const system =
     'You are a bilingual linguist. Each input item has line "a" and its translation "b". ' +
     'Split BOTH lines into meaning units, not single words: noun phrases and compounds (e.g. Turkish izafet "Osmanlı İmparatorluğu\'nun çöküşü" = "the fall of the Ottoman Empire"), ' +
@@ -312,17 +311,42 @@ async function alignWords(items) {
     'Copy every unit EXACTLY as it appears in its line (a contiguous substring, same spelling). Cover as much of both lines as possible. ' +
     'Return ONLY a JSON array with one entry per item, in order; each entry is an array of pairs ["unit from a", "unit from b"]. ' +
     'Example: [[["Büyük Bölünme","The Great Schism"],["1054 yılında","in 1054"],["gerçekleşti","took place"]]]';
-  const res = await fetchTimeout(`${CLAUDE_API}/messages`, {
-    method: 'POST',
-    headers: claudeHeaders(s.claudeKey),
-    body: JSON.stringify({
-      model: CLAUDE_MODEL, max_tokens: 8000, temperature: 0,
-      system, messages: [{ role: 'user', content: JSON.stringify(items) }]
-    })
-  }, 60000);
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
-  const text = (body.content || []).map((c) => c.text || '').join('');
+  const payload = JSON.stringify(items);
+  let text = '', errs = [];
+  // önce Claude, olmazsa Gemini
+  if (s.claudeKey) {
+    try {
+      const res = await fetchTimeout(`${CLAUDE_API}/messages`, {
+        method: 'POST',
+        headers: claudeHeaders(s.claudeKey),
+        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 8000, temperature: 0, system, messages: [{ role: 'user', content: payload }] })
+      }, 60000);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
+      text = (body.content || []).map((c) => c.text || '').join('');
+    } catch (e) { errs.push('Claude: ' + String(e.message || e).slice(0, 100)); }
+  }
+  if (!text && s.apiKey) {
+    const m = await getModels(s.apiKey).catch(() => null);
+    const { goodText } = await chrome.storage.local.get('goodText');
+    let order = m ? m.text.filter((x) => !/^gemma/.test(x)) : [];
+    if (goodText && order.includes(goodText)) order = [goodText, ...order.filter((x) => x !== goodText)];
+    for (const model of order.slice(0, 3)) {
+      try {
+        const res = await fetchTimeout(`${API}/models/${model}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: payload }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
+        }, 40000);
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
+        text = (((body.candidates || [])[0] || {}).content || {}).parts?.map((x) => x.text || '').join('') || '';
+        if (text) break;
+      } catch (e) { errs.push(`Gemini ${model}: ` + String(e.message || e).slice(0, 80)); }
+    }
+  }
+  if (!text) throw new Error(errs.join(' · ') || 'anahtar yok');
   let arr = null;
   try { arr = JSON.parse(text); } catch (_) {
     const x = text.indexOf('['), y = text.lastIndexOf(']');

@@ -61,3 +61,5 @@ html.xdub-on .ytp-caption-window-container { display: none !important; }
   text-shadow: none;
   box-shadow: 0 0 10px rgba(47, 187, 79, 0.9);
 }
+#xdub-subtitle .xdub-diag { margin-top: 4px; font-size: 13px; font-weight: 500; color: #ff8a80; text-shadow: none; }
+#xdub-subtitle .xdub-diag[hidden] { display: none; }

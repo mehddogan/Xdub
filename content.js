@@ -842,6 +842,7 @@
 
   let boxTr = null, boxOrig = null;
   let lastRender = '';
+  let diag = null;
   let hoverPaused = false;         // fare altyazıdayken videoyu biz durdurduk mu
   let shownIdx = -1;
   function makeBox() {
@@ -851,7 +852,10 @@
     boxTr.className = 'xdub-tr';
     boxOrig = document.createElement('div');
     boxOrig.className = 'xdub-orig';
-    box.append(boxTr, boxOrig);
+    diag = document.createElement('div');
+    diag.className = 'xdub-diag';
+    diag.hidden = true;
+    box.append(boxTr, boxOrig, diag);
     // fare altyazıya gelince video dursun, çekilince devam etsin
     box.addEventListener('mouseenter', () => {
       if (!settings.dualSubs || !video || video.paused) return;
@@ -871,6 +875,7 @@
     });
   }
   function clearGlow() {
+    if (diag) diag.hidden = true;
     if (box) box.querySelectorAll('.xdub-glow').forEach((el) => el.classList.remove('xdub-glow'));
   }
   // üzerine gelinen kelimenin grubunu ve diğer dildeki karşılığını parlat
@@ -882,6 +887,13 @@
       if ((side === 'a' ? g[0] : g[1]).includes(i)) { g[0].forEach((x) => a.add(x)); g[1].forEach((x) => b.add(x)); }
     }
     if (side === 'a') a.add(i); else b.add(i);
+    // eşleştirme yoksa nedenini altyazının içinde göster
+    if (!a.size || !b.size || !(align[shownIdx] && align[shownIdx].length)) {
+      diag.textContent = align[shownIdx] ? 'Xdub: bu satırda eşleşme bulunamadı'
+        : aligning.has(shownIdx) ? 'Xdub: eşleştirme hazırlanıyor…'
+        : `Xdub: eşleştirme yok${alignErr ? ' — ' + alignErr : ''}`;
+      diag.hidden = false;
+    }
     boxTr.querySelectorAll('.xdub-w').forEach((el) => { if (a.has(+el.dataset.i)) el.classList.add('xdub-glow'); });
     boxOrig.querySelectorAll('.xdub-w').forEach((el) => { if (b.has(+el.dataset.i)) el.classList.add('xdub-glow'); });
   }
