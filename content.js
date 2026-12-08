@@ -322,7 +322,7 @@
         kickVoices();
         // kaynak altyazı İngilizce değilse çift altyazı için İngilizcesini de hazırla
         if (settings.dualSubs && srcLang !== 'en' && settings.targetLanguage !== 'en') {
-          bg({ type: 'translate', lines, context, target: 'en' }).then((r) => {
+          bg({ type: 'translate', lines, context, lang: 'en' }).then((r) => {
             if (my !== session || !r || r.error || !r.result) return;
             batch.forEach((i, k) => { transEn[i] = r.result[k] || ''; });
           });

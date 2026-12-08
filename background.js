@@ -596,7 +596,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         case 'translate':
           jobStart();
-          try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.target) }); } finally { jobEnd(); }
+          try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.lang) }); } finally { jobEnd(); }
           break;
         case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':
