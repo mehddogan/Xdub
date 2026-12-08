@@ -305,12 +305,14 @@ async function alignWords(items) {
   const s = await getSettings();
   const system =
     'You are a bilingual linguist. Each input item has line "a" and its translation "b". ' +
-    'Split BOTH lines into meaning units, not single words: noun phrases and compounds (e.g. Turkish izafet "Osmanlı İmparatorluğu\'nun çöküşü" = "the fall of the Ottoman Empire"), ' +
+    'Split BOTH lines into small meaning units: a word, or a few words that only make sense together, such as compound names ("Osmanlı İmparatorluğu\'nun" = "of the Ottoman Empire", "çöküşü" = "the fall"), ' +
     'verbs together with their auxiliaries, negation and particles ("did not want" = "istemedi", "look up" = "araştırmak"), idioms, names and numbers. ' +
+    'Units must be as SMALL as possible while keeping meaning: usually one word, at most 3-4 words. NEVER pair a whole clause or sentence as one unit. ' +
     'Then pair each unit of "a" with the unit of "b" that carries the same meaning. ' +
     'Copy every unit EXACTLY as it appears in its line (a contiguous substring, same spelling). Cover as much of both lines as possible. ' +
     'Return ONLY a JSON array with one entry per item, in order; each entry is an array of pairs ["unit from a", "unit from b"]. ' +
-    'Example: [[["Büyük Bölünme","The Great Schism"],["1054 yılında","in 1054"],["gerçekleşti","took place"]]]';
+    'Example for a="Ve bunun dramatik bir şey olması gerekmiyor." b="And this does not have to be anything dramatic.": ' +
+    '[[["Ve","And"],["bunun","this"],["dramatik","dramatic"],["bir şey","anything"],["olması gerekmiyor","does not have to be"]]]';
   const payload = JSON.stringify(items);
   let text = '', errs = [];
   // önce Claude, olmazsa Gemini
