@@ -9,7 +9,7 @@ It runs on your own free Google Gemini API key. There is no account, no server a
 ## Features
 
 - Context-aware translation of the whole video with Gemini, not word-by-word live guessing
-- Two steady Gemini voices with a calm, academic narrator tone: Kore (female) and Charon (male), chosen by the speaker's pitch; you can also force one voice
+- Steady Gemini voices: Kore (female) and a male voice you can preview and pick in the popup (Umbriel, Algieba, Achird, Schedar), chosen by the speaker's pitch; you can also force one voice
 - Prepares the first minute before you press play, with a progress bar in the popup
 - Tries every available Gemini model (and Gemma as a fallback) so a busy model never blocks the dub
 - The video's own audio is lowered while the dub speaks and comes back in pauses

@@ -5,7 +5,8 @@ var XDUB_DEFAULTS = {
   apiKey: '',
   claudeKey: '',            // varsa çeviri Claude ile yapılır
   targetLanguage: 'tr',
-  voiceMode: 'auto',        // auto | male | female  (erkek: Charon, kadın: Kore)
+  voiceMode: 'auto',        // auto | male | female
+  maleVoice: 'Umbriel',     // erkek ses (pencereden seçilir)
   duckVolume: 20,           // dublaj konuşurken video sesi (%)
   dubVolume: 100,           // dublaj sesi (%)
   dubVoice: false,         // varsayılan: yalnızca altyazı (açılırsa ses Gemini'den)
@@ -18,7 +19,9 @@ var XDUB_DEFAULTS = {
 
 var XDUB_SETTINGS_VERSION = 2;
 
-var XDUB_VOICES = { male: 'Charon', female: 'Kore' };
+var XDUB_VOICES = { male: 'Umbriel', female: 'Kore' };
+// pencerede seçilebilen erkek sesleri (Gemini hazır sesleri)
+var XDUB_MALE_VOICES = ['Umbriel', 'Algieba', 'Achird', 'Schedar'];
 
 var XDUB_LANGS = {
   tr: { tr: 'Türkçe', en: 'Turkish' },
@@ -54,8 +57,13 @@ var XDUB_TEXT = {
     getKey: 'Ücretsiz anahtar nasıl alınır?',
     targetLanguage: 'Dublaj dili',
     voiceMode: 'Seslendirme',
-    voiceAuto: 'Otomatik (kadına Kore, erkeğe Charon)',
-    voiceMale: 'Hep erkek sesi (Charon)',
+    maleVoice: 'Erkek ses',
+    listen: 'Dinle',
+    listening: 'Hazırlanıyor…',
+    previewText: 'Merhaba, ben Xdub. Bu videoyu sizin için Türkçeye çeviriyorum.',
+    errPreview: 'Ses dinletilemedi',
+    voiceAuto: 'Otomatik (kadına kadın, erkeğe erkek sesi)',
+    voiceMale: 'Hep erkek sesi',
     voiceFemale: 'Hep kadın sesi (Kore)',
     saveKey: 'Kaydet',
     keyChecking: 'Anahtar doğrulanıyor…',
@@ -108,8 +116,13 @@ var XDUB_TEXT = {
     getKey: 'How to get a free key?',
     targetLanguage: 'Dub language',
     voiceMode: 'Voices',
-    voiceAuto: 'Automatic (Kore for women, Charon for men)',
-    voiceMale: 'Always male voice (Charon)',
+    maleVoice: 'Male voice',
+    listen: 'Listen',
+    listening: 'Preparing…',
+    previewText: 'Merhaba, ben Xdub. Bu videoyu sizin için Türkçeye çeviriyorum.',
+    errPreview: 'Could not play the voice',
+    voiceAuto: 'Automatic (female voice for women, male for men)',
+    voiceMale: 'Always male voice',
     voiceFemale: 'Always female voice (Kore)',
     saveKey: 'Save',
     keyChecking: 'Checking the key…',

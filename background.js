@@ -376,7 +376,7 @@ class VoiceSession {
     this.voice = voice;
     this.persona = gender === 'female'
       ? 'a clear, composed female university lecturer and documentary narrator'
-      : 'a clear, composed male university lecturer and documentary narrator with a deep voice';
+      : 'a calm, warm and thoughtful male narrator who explains things in a relaxed, conversational way, like a reflective video essayist';
     this.ws = null;
     this.lines = 0;
     this.pending = null;
@@ -532,8 +532,9 @@ function pool(gender) {
   return p;
 }
 
+let maleVoiceName = XDUB_VOICES.male;
 function newSession(gender) {
-  const name = gender === 'female' ? XDUB_VOICES.female : XDUB_VOICES.male;
+  const name = gender === 'female' ? XDUB_VOICES.female : maleVoiceName;
   const v = new VoiceSession(name, gender);
   v.waiting = 0;
   return v;
@@ -543,6 +544,8 @@ function newSession(gender) {
 // Acil istekler (ses geride kaldıysa) boştaki hatta, gerekirse 3 hatta kadar açarak gider.
 async function tts(text, gender, urgent) {
   const epoch = flushEpoch;
+  const st = await getSettings();
+  maleVoiceName = XDUB_MALE_VOICES.includes(st.maleVoice) ? st.maleVoice : XDUB_VOICES.male;
   const p = pool(gender);
   if (!p.length) p.push(newSession(gender));
   let v = p[0];
@@ -666,6 +669,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           try { sendResponse({ result: await alignWords(msg.items) }); }
           catch (e) { sendResponse({ error: String(e.message || e) }); }
           break;
+        case 'preview': {
+          // pencerede seçilen sesi kısa bir cümleyle dinlet
+          const v = new VoiceSession(msg.voice, 'male');
+          try { sendResponse({ pcm: await v.speak(msg.text) }); } finally { v.close(); }
+          break;
+        }
         case 'ttsFlush': flushVoices(); sendResponse({ ok: true }); break;
         case 'tts':
           jobStart();
@@ -689,17 +698,47 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.settings) {
     const o = changes.settings.oldValue || {}, n = changes.settings.newValue || {};
     if (o.apiKey !== n.apiKey) { models = null; closeVoices(); }
-    if (o.targetLanguage !== n.targetLanguage) closeVoices();
+    if (o.targetLanguage !== n.targetLanguage || o.maleVoice !== n.maleVoice) closeVoices();
   }
 });
 
+// ---------- kendini güncelleme ----------
+// Klasördeki dosyalar değişince (build.txt) eklenti kendini yeniler; açık YouTube sekmelerine yeniden yüklenir.
+async function readBuild() {
+  try { return (await (await fetch(chrome.runtime.getURL('build.txt'), { cache: 'no-store' })).text()).trim(); }
+  catch (_) { return ''; }
+}
+async function markBuild() { await chrome.storage.local.set({ build: await readBuild() }); }
+async function checkUpdate() {
+  const { build } = await chrome.storage.local.get('build');
+  const now = await readBuild();
+  if (!now) return;
+  if (!build) { await chrome.storage.local.set({ build: now }); return; }
+  if (now === build) return;
+  const st = await getState();
+  await chrome.storage.local.set({ resumeTab: st.running ? st.tabId : null });
+  chrome.runtime.reload();
+}
+chrome.alarms.create('xdub-update', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'xdub-update') checkUpdate(); });
+chrome.runtime.onStartup.addListener(markBuild);
+
 // Ayar sürümü: eski kurulumlarda varsayılanları yeni düzene geçir (çift altyazı açık, dublaj sesi kapalı)
 chrome.runtime.onInstalled.addListener(async () => {
+  await markBuild();
   const { settings = {} } = await chrome.storage.sync.get('settings');
   if ((settings.settingsVersion || 1) < XDUB_SETTINGS_VERSION) {
     settings.dubVoice = false;
     settings.dualSubs = true;
     settings.settingsVersion = XDUB_SETTINGS_VERSION;
     await chrome.storage.sync.set({ settings });
+  }
+  // güncellemeden sonra açık YouTube sekmelerine yeniden yüklen; çalışıyorduysa kaldığı yerden başlat
+  const { resumeTab } = await chrome.storage.local.get('resumeTab');
+  await chrome.storage.local.remove('resumeTab');
+  const tabs = await chrome.tabs.query({ url: ['https://www.youtube.com/*', 'https://m.youtube.com/*'] }).catch(() => []);
+  for (const t of tabs) {
+    if (t.id === resumeTab) start(t.id).catch(() => {});
+    else ensureContent(t.id).catch(() => {});
   }
 });

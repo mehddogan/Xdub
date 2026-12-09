@@ -24,7 +24,44 @@ function translateUi() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = T(el.dataset.i18n); });
   fillSelect($('targetLanguage'),
     Object.entries(XDUB_LANGS).map(([code, n]) => [code, n[lang]]), settings.targetLanguage);
+  fillSelect($('maleVoice'), XDUB_MALE_VOICES.map((v) => [v, v]),
+    XDUB_MALE_VOICES.includes(settings.maleVoice) ? settings.maleVoice : XDUB_MALE_VOICES[0]);
 }
+
+// ---------- ses dinletme ----------
+function pcmToWavUrl(b64) {
+  const bin = atob(b64), len = bin.length;
+  const buf = new ArrayBuffer(44 + len), v = new DataView(buf);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, 'RIFF'); v.setUint32(4, 36 + len, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 24000, true); v.setUint32(28, 48000, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); wr(36, 'data'); v.setUint32(40, len, true);
+  const bytes = new Uint8Array(buf, 44);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+let previewAudio = null;
+$('listen').addEventListener('click', async () => {
+  const btn = $('listen'), msg = $('listenMsg');
+  msg.hidden = true;
+  if (!settings.apiKey) { msg.textContent = T('errNoGeminiKey'); msg.hidden = false; return; }
+  if (previewAudio) { previewAudio.pause(); previewAudio = null; }
+  btn.disabled = true;
+  btn.textContent = T('listening');
+  const voice = $('maleVoice').value;
+  const r = await chrome.runtime.sendMessage({ target: 'background', type: 'preview', voice, text: T('previewText') })
+    .catch((e) => ({ error: String(e.message || e) }));
+  btn.disabled = false;
+  btn.textContent = T('listen');
+  if (!r || r.error || !r.pcm) {
+    msg.textContent = `${T('errPreview')}: ${(r && (r.detail || r.error)) || ''}`;
+    msg.hidden = false;
+    return;
+  }
+  previewAudio = new Audio(pcmToWavUrl(r.pcm));
+  previewAudio.play().catch(() => {});
+});
 
 function render() {
   for (const k of fields) {

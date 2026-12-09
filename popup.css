@@ -104,3 +104,6 @@ button.secondary:disabled { opacity: 0.6; cursor: default; }
 [hidden] { display: none !important; }
 
 .check + .check { margin-top: 8px; }
+
+.voice-row select { flex: 1; min-width: 0; }
+#listenMsg { color: #ff8a80; }

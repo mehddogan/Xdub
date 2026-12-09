@@ -61,6 +61,13 @@
       <option value="female" data-i18n="voiceFemale"></option>
     </select>
 
+    <label for="maleVoice" data-i18n="maleVoice"></label>
+    <div class="row voice-row">
+      <select id="maleVoice"></select>
+      <button id="listen" class="secondary" data-i18n="listen"></button>
+    </div>
+    <div id="listenMsg" class="hint" hidden></div>
+
     <label for="duckVolume"><span data-i18n="duckVolume"></span> <b id="duckVolumeVal"></b></label>
     <input id="duckVolume" type="range" min="0" max="100" step="5">
 

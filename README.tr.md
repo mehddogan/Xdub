@@ -9,7 +9,7 @@ Senin ücretsiz Google Gemini API anahtarınla çalışır. Hesap, sunucu ya da 
 ## Özellikler
 
 - Videonun tamamı Gemini ile bağlamı gözetilerek çevrilir, anlık kelime kelime tahmin yapılmaz
-- Sakin, akademik anlatıcı tonunda iki sabit Gemini sesi: Kore (kadın) ve Charon (erkek). Hangisinin konuşacağını konuşanın ses perdesi belirler, istersen tek sese sabitlenebilir
+- Sakin, akademik anlatıcı tonunda sabit Gemini sesleri: Kore (kadın) ve pencereden dinleyip seçilen bir erkek sesi (Umbriel, Algieba, Achird, Schedar). Hangisinin konuşacağını konuşanın ses perdesi belirler, istersen tek sese sabitlenebilir
 - Videoyu oynatmadan önce ilk dakikayı hazırlar, ilerlemeyi pencerede gösterir
 - Bütün uygun Gemini modellerini (yedek olarak Gemma'yı da) sırayla dener, meşgul bir model dublajı durdurmaz
 - Dublaj konuşurken videonun sesi kısılır, aralarda geri açılır
