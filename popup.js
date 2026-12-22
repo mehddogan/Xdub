@@ -112,6 +112,7 @@ for (const k of fields) {
       refreshState();
     }
     render();
+    if (k === 'dubVoice') refreshState();
     save();
   });
 }
@@ -205,7 +206,7 @@ function showState(state) {
   $('hint').textContent = T('stPreparingHint');
 
   const btn = $('toggle');
-  btn.textContent = running ? T('stop') : T('start');
+  btn.textContent = settings.dubVoice ? (running ? T('stop') : T('start')) : (running ? T('stopSubs') : T('startSubs'));
   btn.classList.toggle('stop', running);
   btn.disabled = false;
   const err = $('error');

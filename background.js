@@ -110,7 +110,9 @@ function retryDelaySeconds(body) {
   return 0;
 }
 
+let lastTrNote = '';   // tanılama: son çeviride Claude neden kullanılamadı
 async function translate(lines, context, target) {
+  lastTrNote = '';
   const s = await getSettings();
   if (!s.apiKey && !s.claudeKey) throw new XdubError('errNoKey');
   const langName = (XDUB_LANGS[target || s.targetLanguage] || XDUB_LANGS.tr).en;
@@ -127,7 +129,7 @@ async function translate(lines, context, target) {
   const payload = JSON.stringify({ context, lines });
 
   // Claude anahtarı varsa çeviriyi Claude yapar; hata olursa Gemini'ye düşer
-  let claudeErr = '';
+  let claudeErr = '', claudeCode = 'errGeneric';
   if (s.claudeKey) {
     try {
       const out = await claudeTranslate(s.claudeKey, system, payload, lines);
@@ -135,12 +137,14 @@ async function translate(lines, context, target) {
       return out;
     } catch (e) {
       claudeErr = `Claude: ${String(e.message || e).slice(0, 120)}`;
+      claudeCode = e.code || 'errGeneric';
       await setState({ error: `${claudeErr} (Gemini ile devam)` });
     }
   } else {
     claudeErr = 'Claude anahtarı kayıtlı değil';
   }
-  if (!s.apiKey) throw new XdubError('errGeneric', claudeErr);   // Gemini yedeği yok
+  lastTrNote = claudeErr;
+  if (!s.apiKey) throw new XdubError(claudeCode, claudeErr);   // Gemini yedeği yok
   const m = await getModels(s.apiKey);
 
   // sıralama: en son çalışan model başta, son bir saatte hata verenler sonda
@@ -283,13 +287,17 @@ async function claudeTranslate(key, system, payload, lines) {
     body: JSON.stringify({
       model: CLAUDE_MODEL,
       max_tokens: 4096,
-      temperature: 0.3,
       system: system + ' Output ONLY the JSON array, with no other text.',
       messages: [{ role: 'user', content: payload }]
     })
   }, lines.length <= 8 ? 20000 : 45000);
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const message = (body.error && body.error.message) || `HTTP ${res.status}`;
+    const code = res.status === 401 || res.status === 403 ? 'errClaudeKey'
+      : /credit balance|billing/i.test(message) ? 'errClaudeCredit' : 'errGeneric';
+    throw new XdubError(code, message);
+  }
   const text = (body.content || []).map((c) => c.text || '').join('');
   let arr = null;
   try { arr = JSON.parse(text); } catch (_) {
@@ -325,7 +333,7 @@ async function alignWords(items) {
       const res = await fetchTimeout(`${CLAUDE_API}/messages`, {
         method: 'POST',
         headers: claudeHeaders(s.claudeKey),
-        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 8000, temperature: 0, system, messages: [{ role: 'user', content: payload }] })
+        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 8000, system, messages: [{ role: 'user', content: payload }] })
       }, 60000);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((body.error && body.error.message) || `HTTP ${res.status}`);
@@ -663,7 +671,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         case 'translate':
           jobStart();
-          try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.lang) }); } finally { jobEnd(); }
+          try { sendResponse({ result: await translate(msg.lines, msg.context || [], msg.lang), note: lastTrNote }); } finally { jobEnd(); }
           break;
         case 'align':
           try { sendResponse({ result: await alignWords(msg.items) }); }

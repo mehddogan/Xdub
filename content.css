@@ -22,7 +22,7 @@
 #xdub-subtitle.xdub-visible { opacity: 1; }
 
 /* Dublaj açıkken YouTube'un kendi altyazısını gizle */
-html.xdub-on .ytp-caption-window-container { display: none !important; }
+html[data-xdub-on] .ytp-caption-window-container { display: none !important; }
 
 /* Xdub bilgi kutusu (hazırlanıyor / hazır) */
 #xdub-overlay {

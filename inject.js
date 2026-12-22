@@ -61,7 +61,15 @@
       const at = (tl.audioTracks || [])[tl.defaultAudioTrackIndex || 0];
       if (at && typeof at.defaultCaptionTrackIndex === 'number') defIdx = at.defaultCaptionTrackIndex;
     } catch (_) {}
+    // YouTube artık her dile otomatik dublaj + otomatik altyazı ekliyor;
+    // konuşulan dil, "orijinal" ses kanalıdır (kimliği .4 ile biter)
+    let spoken = '';
+    try {
+      const f = ((r.streamingData || {}).adaptiveFormats || []).find((x) => x.audioTrack && /\.4$/.test(x.audioTrack.id));
+      if (f) spoken = f.audioTrack.id.split(/[.-]/)[0];
+    } catch (_) {}
     return list.map((t, i) => ({
+      spoken: !!spoken && t.languageCode.split('-')[0] === spoken,
       languageCode: t.languageCode,
       kind: t.kind || '',
       name: trackName(t),
