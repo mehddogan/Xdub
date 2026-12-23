@@ -584,17 +584,30 @@
   }
 
   // ---------- çalma ----------
+  // Dublaj sürdüğü sürece video sesi sabit kısık kalır (cümle aralarında yükselmesin)
+  let duckSet = null;   // en son bizim verdiğimiz değer
   function duck() {
     clearTimeout(restoreTimer);
     if (savedVolume == null) savedVolume = video.volume;
-    video.volume = Math.max(0, Math.min(1, savedVolume * settings.duckVolume / 100));
+    const ratio = settings.duckVolume / 100;
+    // kullanıcı YouTube sesini kendisi değiştirdiyse onun seçtiği düzeyi koru
+    if (duckSet != null && ratio > 0 && Math.abs(video.volume - duckSet) > 0.005) savedVolume = Math.min(1, video.volume / ratio);
+    duckSet = Math.max(0, Math.min(1, savedVolume * ratio));
+    if (Math.abs(video.volume - duckSet) > 0.005) video.volume = duckSet;
+    duckSet = video.volume;
   }
 
+  function restoreVolume() {
+    clearTimeout(restoreTimer);
+    if (savedVolume != null && video) video.volume = savedVolume;
+    savedVolume = null;
+    duckSet = null;
+  }
+
+  // yalnızca dublaj kapatıldıysa eski sese dön
   function scheduleRestore() {
     clearTimeout(restoreTimer);
-    restoreTimer = setTimeout(() => {
-      if (!current && savedVolume != null && video) { video.volume = savedVolume; savedVolume = null; }
-    }, 700);
+    restoreTimer = setTimeout(() => { if (!settings.dubVoice) restoreVolume(); }, 700);
   }
 
   function stopAudio() {
@@ -707,6 +720,7 @@
     else if (!hoverPaused) hideSubtitle();
 
     if (video.paused || !settings.dubVoice) return;
+    if (phase === 'playing') duck();
 
     // bekleyen başlangıç (cinsiyeti anlamak için kısa gecikme)
     if (pendingStart != null) {
@@ -1209,8 +1223,7 @@
     clearInterval(tickTimer);
     tickTimer = null;
     stopAudio();
-    clearTimeout(restoreTimer);
-    if (savedVolume != null && video) { video.volume = savedVolume; savedVolume = null; }
+    restoreVolume();
     detach();
     teardownPitch();
     hideSubtitle();
